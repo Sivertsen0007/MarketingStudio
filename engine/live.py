@@ -846,6 +846,9 @@ def ops_for(ids, c, enable_new):
         out.append(_upd("assetOperation", res, fields, ",".join(mask), before, f'sitelink "{c["text"]}": ' + ", ".join(m.split(".")[-1] for m in mask), "new values"))
         return out
 
+    if t == "price" and c.get("edit"):
+        return _price_ops(ids, c)
+
     if t == "excluded_location":
         camp, crow = ids.campaign(c["campaign"])
         for loc in c["locations"]:
@@ -935,6 +938,56 @@ def _audience_ops(ids, c):
         if ul in on:
             raise ValueError(f'audience "{name}" is already on "{c["campaign"]}"')
         out.append(_create("campaignCriterionOperation", {"campaign": camp, "userList": {"userList": ul_res}}, f'audience "{name}"'))
+    return out
+
+
+def _price_ops(ids, c):
+    """Price asset edit: {"type":"price","edit":true,"campaign":..|"level":"account","prices":{header: amount}}.
+    Updates the item prices of the price asset(s) linked to that campaign (or the account) whose items carry those
+    headers. The whole priceOfferings list is written back (Google replaces it as one field), every other item and
+    field unchanged; undo writes the old list back."""
+    want = {str(h): v for h, v in (c.get("prices") or {}).items()}
+    if not want:
+        raise ValueError("price edit needs prices: {header: amount}")
+    if c.get("level") == "account":
+        gaql = ("SELECT asset.id, asset.price_asset.price_offerings FROM customer_asset "
+                "WHERE customer_asset.field_type = PRICE AND customer_asset.status != 'REMOVED'")
+        where = "the account"
+    else:
+        camp, _ = ids.campaign(c["campaign"])
+        gaql = ("SELECT campaign.id, asset.id, asset.price_asset.price_offerings FROM campaign_asset "
+                f"WHERE campaign.id = {_id(camp)} AND campaign_asset.field_type = PRICE AND campaign_asset.status != 'REMOVED'")
+        where = f'"{c["campaign"]}"'
+    assets, seen = [], set()
+    for r in _read(ids, gaql):
+        asset = r.get("asset", {})
+        offs = asset.get("priceAsset", {}).get("priceOfferings", [])
+        if asset.get("id") not in seen and any(o.get("header") in want for o in offs):
+            seen.add(asset.get("id"))
+            assets.append(asset)
+    if not assets:
+        raise ValueError(f"no price asset with {', '.join(sorted(want))} is linked to {where} in Google Ads")
+    found = {o.get("header") for a_ in assets for o in a_["priceAsset"]["priceOfferings"]}
+    missing = sorted(set(want) - found)
+    if missing:
+        raise ValueError(f"price asset on {where} has no item {', '.join(missing)}")
+    out = []
+    for asset in assets:
+        before = asset["priceAsset"]["priceOfferings"]
+        after, changed = copy.deepcopy(before), []
+        for o in after:
+            h = o.get("header")
+            if h in want:
+                m = str(gae.micros(want[h]))
+                old = (o.get("price") or {}).get("amountMicros")
+                if str(old) != m:
+                    changed.append(f"{h} {_money(old)} -> {int(m) / 1e6:.2f}")
+                    o.setdefault("price", {})["amountMicros"] = m
+        if changed:
+            res = f"customers/{ids.acct}/assets/{asset['id']}"
+            out.append(_upd("assetOperation", res, {"priceAsset": {"priceOfferings": after}}, "priceAsset.priceOfferings",
+                            {"priceAsset": {"priceOfferings": before}}, f"price asset {asset['id']}: " + "; ".join(changed),
+                            "new prices"))
     return out
 
 

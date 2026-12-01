@@ -1063,11 +1063,26 @@ def _clean(x):
 
 # ---------- preview / push / undo ----------
 
-def plan(acct, enable_new=False, items=None, source=None):
+def plan(acct, enable_new=False, items=None, source=None, progress=None):
     """Build operations for the whole draft (or the given draft items) and let Google validate them (validateOnly).
-    Applies nothing."""
+    Applies nothing. progress(done, total, label, item_key, status) (optional) follows each change through the check:
+    waiting -> checking (Studio reads its live values and builds it) -> done / failed once Google has answered, or
+    skipped when Google was not asked because another change was refused first."""
     items = core.draft(acct)["items"] if items is None else items
     items = [i for i in items if i["change"].get("type") != "video_upload"]  # uploads run from their own button only
+    n = len(items)
+    total = n + 1  # every change, plus Google's validation of the whole batch
+
+    def report(done, label, key=None, status=None):
+        if progress:
+            try:
+                progress(done, total, label, key, status)
+            except Exception:  # noqa: BLE001 - progress is a display, never a reason to fail the check
+                pass
+
+    for it in items:
+        report(0, it["summary"], it["id"], "waiting")  # the item's row (its label is the change's summary)
+    report(0, "Reading the account from Google Ads (campaigns, ad groups, experiments)")
     ids = Ids(acct, source)
     ops, per_item = [], []
     exps = _plan_experiments(acct, ids, items) if items else experiments.empty()
@@ -1084,12 +1099,17 @@ def plan(acct, enable_new=False, items=None, source=None):
             again = [f"invalid change: {ex}"]
         entry["problems"] += [p for p in again + dup if p not in entry["problems"]]
         per_item.append(entry)
+    for e in per_item:
+        if e["problems"]:
+            report(0, "Studio's own checks", e["id"], "failed")
     if BATCH_READS:
+        report(0, "Reading the current live values of what will change")
         try:  # only fills the read cache: what it misses is read per item below, exactly as without it
             _prefetch(ids, [it["change"] for it, e in zip(items, per_item) if not e["problems"]])
         except Exception:  # noqa: BLE001
             pass
-    for it, entry in zip(items, per_item):
+    for k, (it, entry) in enumerate(zip(items, per_item), 1):
+        report(k - 1, f"Building change {k} of {n}: {it['summary']}", it["id"], None if entry["problems"] else "checking")
         if not entry["problems"]:
             try:
                 for o in ops_for(ids, it["change"], enable_new):
@@ -1103,7 +1123,10 @@ def plan(acct, enable_new=False, items=None, source=None):
                         entry["permanent"].append(o["line"])
             except Exception as ex:  # noqa: BLE001 - shown per item in the preview
                 entry["problems"].append(str(ex))
-    if ops and not any(e["problems"] for e in per_item):
+                report(k, f"Building change {k} of {n}", it["id"], "failed")
+    asked = bool(ops) and not any(e["problems"] for e in per_item)
+    if asked:
+        report(n, f"Google is validating all {len(ops)} operation{'s' if len(ops) != 1 else ''} (nothing is changed)")
         ok, res = mutate(acct, [o["op"] for o in ops], apply=False)
         if not ok:
             for err in res:
@@ -1114,6 +1137,11 @@ def plan(acct, enable_new=False, items=None, source=None):
                         e["problems"].append(f"Google: {err['message']}")
                         if item is None:
                             break
+    bad = sum(1 for e in per_item if e["problems"])
+    for e in per_item:
+        report(total, None, e["id"], "failed" if e["problems"] else "done" if asked else "skipped")
+    report(total, f"Checked: {n - bad} of {n} ready to go live" + (f", {bad} need a fix" if bad else "")
+           + ("" if asked or not n else " (Google was not asked while a change is refused)"))
     return {"items": per_item, "ops": ops, "ok": bool(ops) and not any(e["problems"] for e in per_item),
             "spend": any(e["spend"] for e in per_item), "permanent": any(e["permanent"] for e in per_item)}
 
@@ -1320,10 +1348,10 @@ def _public(p):
     return {k: v for k, v in p.items() if k != "ops"}
 
 
-def preview(acct, enable_new=False, items=None, source=None, only=None):
+def preview(acct, enable_new=False, items=None, source=None, only=None, progress=None):
     if only is not None and items is None:
         items = _only(acct, only)
-    return _public(plan(acct, enable_new, items, source))
+    return _public(plan(acct, enable_new, items, source, progress=progress))
 
 
 def history(acct, limit=20):

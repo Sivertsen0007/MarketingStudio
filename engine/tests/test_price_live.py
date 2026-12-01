@@ -82,3 +82,49 @@ class PriceLive(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class PreviewProgress(unittest.TestCase):
+    """plan(progress=...) follows every change: waiting -> checking -> done/failed, with Google's validation last."""
+
+    def _run(self, items, ok=True):
+        calls = []
+        fake_ids = FakeIds([row("9", OFFERS)])
+        with mock.patch.object(live, "Ids", lambda *a, **k: fake_ids), \
+                mock.patch.object(live, "_plan_experiments", lambda *a, **k: live.experiments.empty()), \
+                mock.patch.object(live, "BATCH_READS", False), \
+                mock.patch.object(live.core, "check", lambda c, acct: ([], [])), \
+                mock.patch.object(live.core.audiences, "refusals", lambda *a: []), \
+                mock.patch.object(live, "mutate", lambda acct, ops, apply: (ok, [] if ok else [{"index": 0, "message": "no"}])):
+            res = live.plan(A, items=items, progress=lambda *a: calls.append(a))
+        return res, calls
+
+    def test_states_per_item(self):
+        items = [{"id": "p1", "summary": "Price on Brand", "by": "claude",
+                  "change": {"type": "price", "edit": True, "campaign": "Brand", "prices": {"Galapagos": 5150}}}]
+        res, calls = self._run(items)
+        states = [c[4] for c in calls if c[3] == "p1" and c[4]]
+        self.assertEqual(states, ["waiting", "checking", "done"])
+        self.assertTrue(any("Google is validating" in (c[2] or "") for c in calls))
+        self.assertEqual(calls[-1][0], calls[-1][1])  # ends at done == total
+        self.assertTrue(res["ok"])
+
+    def test_google_refusal_marks_failed(self):
+        items = [{"id": "p1", "summary": "Price on Brand", "by": "claude",
+                  "change": {"type": "price", "edit": True, "campaign": "Brand", "prices": {"Galapagos": 5150}}}]
+        res, calls = self._run(items, ok=False)
+        self.assertEqual([c[4] for c in calls if c[3] == "p1" and c[4]][-1], "failed")
+        self.assertIn("need a fix", calls[-1][2])
+
+    def test_progress_errors_never_break_the_check(self):
+        items = [{"id": "p1", "summary": "x", "by": "claude",
+                  "change": {"type": "price", "edit": True, "campaign": "Brand", "prices": {"Galapagos": 5150}}}]
+        fake_ids = FakeIds([row("9", OFFERS)])
+        with mock.patch.object(live, "Ids", lambda *a, **k: fake_ids), \
+                mock.patch.object(live, "_plan_experiments", lambda *a, **k: live.experiments.empty()), \
+                mock.patch.object(live, "BATCH_READS", False), \
+                mock.patch.object(live.core, "check", lambda c, acct: ([], [])), \
+                mock.patch.object(live.core.audiences, "refusals", lambda *a: []), \
+                mock.patch.object(live, "mutate", lambda acct, ops, apply: (True, [])):
+            res = live.plan(A, items=items, progress=lambda *a: 1 / 0)
+        self.assertTrue(res["ok"])

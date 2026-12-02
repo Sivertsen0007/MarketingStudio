@@ -2197,16 +2197,43 @@ def _carousel_creative(c, name):
     return _pin_showcase({"name": name[:100], "object_story_spec": oss})
 
 
+_stand_in_mem = {}  # (account, "video") -> the verified stand-in (or None): one round of GETs per account, not per ad
+
+
 def _stand_in_media(kind):
-    """An image hash / video already in the account, used only to let Meta validate a creative before the upload."""
+    """An image hash / video already in the account, used only to let Meta validate a creative before the upload.
+    A video is verified with one GET first: an old ad's video may be gone from Meta (source post deleted, permission
+    lost), and a dead stand-in fails the check for an ad whose own upload is fine. The first live one is kept per
+    account; none alive -> None, and the caller skips the check (Meta still checks the real creative at push)."""
+    if kind == "image":  # image hashes live in the ad account's own library and do not go away
+        for a in load()["ads"]:
+            o = (a.get("creative") or {}).get("object_story_spec") or {}
+            ld = o.get("link_data") or {}
+            if ld.get("image_hash") and not ld.get("child_attachments"):
+                return {"hash": ld["image_hash"]}
+        return None
+    key = (act(), kind)
+    if key not in _stand_in_mem:
+        _stand_in_mem[key] = next((ref for ref in _stand_in_videos() if _video_alive(ref["video_id"])), None)
+    return _stand_in_mem[key]
+
+
+def _stand_in_videos():
     for a in load()["ads"]:
-        o = (a.get("creative") or {}).get("object_story_spec") or {}
-        ld, vd = o.get("link_data") or {}, o.get("video_data") or {}
-        if kind == "image" and ld.get("image_hash") and not ld.get("child_attachments"):
-            return {"hash": ld["image_hash"]}
-        if kind == "video" and vd.get("video_id") and (vd.get("image_hash") or vd.get("image_url")):
-            return {"video_id": vd["video_id"], "image_hash": vd.get("image_hash"), "image_url": vd.get("image_url")}
-    return None
+        vd = ((a.get("creative") or {}).get("object_story_spec") or {}).get("video_data") or {}
+        if vd.get("video_id") and (vd.get("image_hash") or vd.get("image_url")):
+            yield {"video_id": vd["video_id"], "image_hash": vd.get("image_hash"), "image_url": vd.get("image_url")}
+
+
+def _video_alive(video_id):
+    """One GET: False when the video is gone from Meta or not visible to this token (never guessed from the cache)."""
+    try:
+        st = get(str(video_id), fields="status").get("status") or {}
+    except MetaError as ex:
+        if ex.transient or ex.rate_limited:
+            raise
+        return False
+    return st.get("video_status") != "error"
 
 
 def _any_creative(adset_id):
@@ -2373,7 +2400,7 @@ def ops_for(c, items=None):
             mids = [x["media_id"] for x in c["cards"]]
             have = [(media_info(m).get("uploads") or {}).get(act()) for m in mids]
             line = f'new carousel ad "{c["name"]}" (Paused) in {where} with {len(mids)} cards'
-            check_creative = True
+            check_creative, used_stand_in = True, None
             if all(h and h.get("hash") for h in have):
                 for ch, h in zip(cr["object_story_spec"]["link_data"]["child_attachments"], have):
                     ch["image_hash"] = h["hash"]
@@ -2381,6 +2408,7 @@ def ops_for(c, items=None):
             else:
                 stand_in = _stand_in_media("image")
                 if stand_in:
+                    used_stand_in = "image"
                     for ch, h in zip(cr["object_story_spec"]["link_data"]["child_attachments"], have):
                         ch["image_hash"] = h["hash"] if h and h.get("hash") else stand_in["hash"]
                     line += ("; the images are uploaded to the ad account's media library at push (an upload can't be test-run, "
@@ -2389,7 +2417,7 @@ def ops_for(c, items=None):
                     check_creative = False
                     line += "; the images are uploaded at push and Meta checks the creative then"
             return [{**base, "line": line, "creative": cr, "card_media": mids, "check_creative": check_creative,
-                     "source_creative": None if aref else _any_creative(c["adset_id"])}]
+                     "stand_in": used_stand_in, "source_creative": None if aref else _any_creative(c["adset_id"])}]
         if not c.get("media_id"):
             return [{**base, "line": f'new ad "{c["name"]}" (Paused) in {where}, copy of ad {c["from_ad"]}',
                      "creative": _creative_params(src_cr, c, c["name"] + " (Studio)"), "source_creative": src_cr["id"]}]
@@ -2398,7 +2426,7 @@ def ops_for(c, items=None):
         cr = _media_creative(c, src_cr, m["kind"], c["name"] + " (Studio)")
         slot = have if have and (m["kind"] == "image" or have.get("image_url") or have.get("image_hash")) else None
         line = f'new ad "{c["name"]}" (Paused) in {where} with {m["kind"]} "{m["name"]}"'
-        check_creative = True
+        check_creative, used_stand_in = True, None
         if slot and m["kind"] == "video" and slot.get("video_id") and not slot.get("image_hash"):
             try:  # the saved thumbnail URL may have expired: Meta's check gets a fresh one (push reads it again too)
                 slot = {**slot, "image_url": _thumb_url(slot["video_id"])}
@@ -2410,6 +2438,7 @@ def ops_for(c, items=None):
         else:
             stand_in = _stand_in_media(m["kind"])
             if stand_in:
+                used_stand_in = m["kind"]
                 _set_media(cr, m["kind"], stand_in)
                 line += (f"; the {m['kind']} is uploaded to the ad account's media library at push (an upload can't be test-run, "
                          f"so Meta checked the ad with a stand-in {m['kind']} from the account)")
@@ -2419,7 +2448,7 @@ def ops_for(c, items=None):
         if m["kind"] == "video" and not slot:
             line += ". Video: Studio waits for Meta to finish processing it (up to 10 minutes)"
         return [{**base, "line": line, "creative": cr, "media_id": c["media_id"], "media_kind": m["kind"], "check_creative": check_creative,
-                 "source_creative": (src_cr or {}).get("id") or (None if aref else _any_creative(c["adset_id"]))}]
+                 "stand_in": used_stand_in, "source_creative": (src_cr or {}).get("id") or (None if aref else _any_creative(c["adset_id"]))}]
     if t == "meta_boost_post":
         aref = _ref(c["adset_id"])
         if aref:
@@ -2624,6 +2653,9 @@ def _check_step(s):
             if _no_answer(ex):
                 return _Unchecked(f"no answer from Meta: {ex}")
             if not ex.rate_limited:
+                if s.get("stand_in"):
+                    return (f"Meta: {ex} (the check ran with a stand-in {s['stand_in']} already in the ad account, "
+                            f"not this ad's own {s['stand_in']}: the refusal may be about the stand-in, not the ad)")
                 return f"Meta: {ex}"
             if attempt == 2:
                 return BUSY

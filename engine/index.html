@@ -1683,37 +1683,34 @@ function renderPreview(p, acct){
   const TR = window.TeamReviews;
   const bad = p.items.filter(i => i.problems.length), nPerm = p.items.filter(i => i.permanent.length).length;
   const spendN = () => p.items.filter(i => previewSpend(i, meta).length).length;
-  let spendShown = spendN();
   const details = () => p.items.map(i => `<div class="pv"><div><b>${i.by === "claude" ? "Claude" : "You"}:</b> ${esc(bidGB(summaryWord(i.summary, meta)))}</div>
     ${i.lines.map(l => `<div class="ln2">${esc(newWord(l, meta))}</div>`).join("")}
     ${previewSpend(i, meta).map(f => `<span class="flag spend">raises spend: ${esc(f)}</span> `).join("")}
     ${i.permanent.length ? `<span class="flag perm">permanent, can't be undone</span>` : ""}
     ${i.problems.map(x => `<div class="prob">${esc(x)}</div>`).join("")}
     ${(i.warnings || []).map(x => `<div class="warnl">${esc(x)}</div>`).join("")}</div>`).join("");
-  const spendTick = was => { const n = spendN(); return n ? `<label class="tick"><input type="checkbox" id="lv_spend" ${was ? "checked" : ""}> <span>${n} change${n > 1 ? "s" : ""} can raise spend. I know.</span></label>` : "" };
+  // warnings only (no tick needed): pressing Push live after seeing them is the OK
+  const spendTick = () => { const n = spendN(); return n ? `<div class="warnl">${n} change${n > 1 ? "s" : ""} can raise spend.</div>` : "" };
   const body = `<table class="tally">${counts.map(([l, n]) => `<tr><td>${esc(l)}</td><td>${n}</td></tr>`).join("")}</table>
     ${p.connection ? `<div class="prob">${esc(p.connection)}</div>` : ""}
     ${bad.length ? `<div class="prob">${bad.length} change${bad.length > 1 ? "s" : ""} can't go live as ${bad.length > 1 ? "they are" : "it is"}. Open details, then fix ${bad.length > 1 ? "them" : "it"} or remove ${bad.length > 1 ? "them" : "it"} from the draft (Draft tab).</div>` : ""}
     ${meta ? (draftNewAds() ? `<label class="tick"><input type="checkbox" id="lv_new" ${LIVE.meta_new ? "checked" : ""}> <span>Create new ads as <b>Active</b> (they deliver once Meta approves them; new campaigns and ad sets stay Paused)</span></label>` : "")
       : `<label class="tick"><input type="checkbox" id="lv_new" ${LIVE.enable_new ? "checked" : ""}> <span>Create new ad groups, keywords and ads as <b>Enabled</b> (default: Paused). Changing this checks the draft with Google again.</span></label>`}
-    <div id="lv_spendBox">${spendTick(false)}</div>
-    ${p.permanent ? `<label class="tick"><input type="checkbox" id="lv_perm"> <span>${nPerm} change${nPerm > 1 ? "s are" : " is"} permanent (${isMeta() ? "permanent changes" : "removals"}). I know.</span></label>` : ""}
+    <div id="lv_spendBox">${spendTick()}</div>
+    ${p.permanent ? `<div class="prob">${nPerm} change${nPerm > 1 ? "s are" : " is"} permanent (${isMeta() ? "permanent changes" : "removals"}) and can't be undone.</div>` : ""}
     <details class="pdet" ${bad.length ? "open" : ""}><summary>Details</summary><div id="lv_det">${details()}</div></details>${TR ? TR.section(p.team) : ""}`;
   showDialog(jobTitle("Push to", acct), body, [histLink(), ["Push live", () => livePush(acct), "live"]]);
   if (!meta) advancedEditor();
   const btn = $("#dlgF .live");
-  const upd = () => { btn.disabled = !p.ok || (spendN() && !($("#lv_spend") && $("#lv_spend").checked)) || (p.permanent && !$("#lv_perm").checked) || (TR && !TR.ready(p.team)) };
-  const wireSpend = () => { if ($("#lv_spend")) $("#lv_spend").onchange = upd };
-  wireSpend(); if ($("#lv_perm")) $("#lv_perm").onchange = upd; upd();
+  const upd = () => { btn.disabled = !p.ok || (TR && !TR.ready(p.team)) };
+  upd();
   if (TR) TR.wire($("#dlgB"), livePreview, upd);
   if ($("#lv_new")) $("#lv_new").onchange = e => {
     // G17: Google checks the draft again with the new status (new rows' status, spend and Google's own answer can change)
     if (!meta){ LIVE.enable_new = e.target.checked; btn.disabled = true; return livePreview() }
     LIVE.meta_new = e.target.checked; try { localStorage.setItem("studio.metaNewActive", e.target.checked ? "1" : "0") } catch(err) {}
-    // more changes can raise spend now: the earlier "I know" no longer covers them, so it is unticked
-    const n = spendN(), was = n <= spendShown && !!($("#lv_spend") && $("#lv_spend").checked);
-    spendShown = n;
-    $("#lv_det").innerHTML = details(); $("#lv_spendBox").innerHTML = spendTick(was); wireSpend(); upd();
+    // the spend warning is redrawn for the new count
+    $("#lv_det").innerHTML = details(); $("#lv_spendBox").innerHTML = spendTick(); upd();
   };
 }
 // the open account is not the one this push belongs to: never push it from here
@@ -1750,7 +1747,7 @@ async function livePush(acct){
   if (!acct || acctKey(acct) !== S.acct) return wrongAcct(acct || S.acct);  // only ever the account that was previewed, and only while it is open
   const meta = metaKey(acct);
   const btn = $("#dlgF .live"); btn.disabled = true; btn.textContent = "Starting ...";
-  const body = {enable_new:newOn(meta), accept_spend:!!($("#lv_spend") && $("#lv_spend").checked), accept_permanent:!!($("#lv_perm") && $("#lv_perm").checked),
+  const body = {enable_new:newOn(meta), accept_spend:true, accept_permanent:true,  // the dialog showed the warnings; pressing Push live accepts them
                 ...(window.TeamReviews ? TeamReviews.extra() : {})};
   const byId = Object.fromEntries((S.draftItems || []).map(i => [i.id, i]));
   let s;

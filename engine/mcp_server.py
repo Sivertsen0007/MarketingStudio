@@ -36,7 +36,9 @@ INSTRUCTIONS = (
     "comment for the team, ask for a review or sync drafts with the team. Nothing goes live from here: push live, send, "
     "schedule, publish, post, delete and undo are only ever the user's own buttons in Studio; there are no tools for them. "
     "Account keys come from list_accounts. Read tools use Studio's cache and say when nothing is cached; refresh_data "
-    "fetches again (read-only) when the user wants fresh data. Never send to Editor without the user's explicit go.")
+    "fetches again (read-only) when the user wants fresh data. Never send to Editor without the user's explicit go. "
+    "Feedback: the user writes bugs and ideas in Studio; feedback_list / feedback_get read them and feedback_update sets "
+    "status and a reply the user sees in Studio.")
 ACCT = {"type": "string", "description": "account key from list_accounts (its key or id): a Google Ads account, or a Meta ad account "
                                          "(meta / meta_<id>). Default: the first Google Ads account"}
 GOOGLE_KINDS = tuple(gapi.KINDS) + tuple(gapi.EXTRA_KINDS)
@@ -450,6 +452,42 @@ def call_alerts(name, a):
     return alerts.add_rule(body, by="claude")
 
 
+FEEDBACK_TOOLS = [
+    # The feedback inbox (feedback.py): bugs and ideas the user wrote in Studio's Feedback button. Local file only.
+    {"name": "feedback_list",
+     "description": "Bugs and ideas the user wrote in Marketing Studio (header button Feedback), newest first: id, kind (bug or "
+                    "idea), title, the start of the text, status (new, planned, in_progress, done, wont_do), Studio version and "
+                    "area it was written in, the builder's reply and the version a fix shipped in. Use it to pick what to build "
+                    "next in Studio's code (~/Documents/MarketingStudio).",
+     "inputSchema": {"type": "object", "properties": {
+         "open_only": {"type": "boolean", "description": "only new, planned and in_progress (default true)"},
+         "status": {"type": "string"}, "kind": {"type": "string", "description": "bug or idea"},
+         "limit": {"type": "integer"}}}},
+    {"name": "feedback_get",
+     "description": "One feedback item in full: the whole text, what Studio was showing when it was written (area, tab, account, "
+                    "recent errors in the app), the status log, and local paths of attached screenshots (open them with Read).",
+     "inputSchema": {"type": "object", "properties": {"id": {"type": "string"}}, "required": ["id"]}},
+    {"name": "feedback_update",
+     "description": "Set a feedback item's status and reply, as the builder: planned, in_progress, done (with done_in = the "
+                    "version it ships in, e.g. 0.2.6) or wont_do (say why in reply). The user sees status and reply in Studio. "
+                    "Write the reply in plain words for the user, not code details.",
+     "inputSchema": {"type": "object", "properties": {
+         "id": {"type": "string"}, "status": {"type": "string"}, "reply": {"type": "string"},
+         "done_in": {"type": "string"}}, "required": ["id"]}},
+]
+FEEDBACK_NAMES = {t["name"] for t in FEEDBACK_TOOLS}
+
+
+def call_feedback(name, a):
+    import feedback  # noqa: PLC0415
+    if name == "feedback_list":
+        return feedback.listing(a.get("status"), a.get("kind"), a.get("open_only", True) is not False and not a.get("status"),
+                                a.get("limit") or 100)
+    if name == "feedback_get":
+        return feedback.get(str(a["id"]))
+    return feedback.update(str(a["id"]), a.get("status"), a.get("reply"), a.get("done_in"), by="claude")
+
+
 META_ACCT = {"type": "string", "description": "Meta ad account key: meta or meta_<id> (default meta)"}
 META_TEST_TOOLS = [  # [meta tests] meta_tests.py: two reads and one draft tool; tests reach Meta only by the user's Push live
     {"name": "meta_tests_list",
@@ -586,7 +624,7 @@ def call_audiences(name, a):
     return core.add(acct, changes, by="claude", note=a.get("note"))
 
 
-TOOLS += AREA_TOOLS + DATA_TOOLS + SETUP_TOOLS + TEAM_TOOLS + SHARED_TOOLS + TEAM_LIVE_TOOLS + NOTIFY_TOOLS + ALERT_TOOLS + META_TEST_TOOLS + DG_TOOLS + AUDIENCE_TOOLS
+TOOLS += FEEDBACK_TOOLS + AREA_TOOLS + DATA_TOOLS + SETUP_TOOLS + TEAM_TOOLS + SHARED_TOOLS + TEAM_LIVE_TOOLS + NOTIFY_TOOLS + ALERT_TOOLS + META_TEST_TOOLS + DG_TOOLS + AUDIENCE_TOOLS
 TEAM_LIVE_NAMES = {t["name"] for t in TEAM_LIVE_TOOLS}
 
 
@@ -754,6 +792,8 @@ def call_meta_tests(name, a):
 
 
 def call(name, a):
+    if name in FEEDBACK_NAMES:
+        return call_feedback(name, a)
     if name in AUDIENCE_NAMES:
         return call_audiences(name, a)
     if name in META_TEST_NAMES:

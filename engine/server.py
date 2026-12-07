@@ -46,6 +46,7 @@ import demandgen  # Demand Gen / YouTube video ads (Videos tab): reads; its chan
 import youtube_upload  # upload a video file to YouTube (Google-managed channel), the user's own button only
 import team_live  # team presence, claims, comments, mentions, activity (team_live.py)
 import team_notify  # team notifications: the bell, rules, Focus and Away (team_notify.py)
+import feedback  # bugs and ideas written in Studio (feedback.py); the builder reads them through the MCP
 import updater  # [mac-app updater] in-app updates (GitHub Releases), see updater.py
 
 HERE = Path(__file__).resolve().parent
@@ -470,6 +471,13 @@ class H(BaseHTTPRequestHandler):
             return self._run(team.changeset_get)
         if u.path.startswith("/api/team/reviews/"):  # [team reviews]
             return self._run(lambda: team_reviews.get_route(u.path, q))
+        if u.path == "/api/feedback":
+            return self._run(feedback.view)
+        if u.path == "/api/feedback/file":
+            p = feedback.file_path(q.get("name"))
+            if not p:
+                return self._send(404, {"error": "no such screenshot"})
+            return self._send(200, p.read_bytes(), "image/png" if p.suffix == ".png" else "image/jpeg")
         if u.path == "/api/areas":
             return self._run(lambda: [{"name": n, "label": getattr(m, "LABEL", n)} for n, m in areas.AREAS.items()])
         if u.path == "/api/progress":
@@ -624,6 +632,12 @@ class H(BaseHTTPRequestHandler):
             return self._run(lambda: setup_routes.google_sign_out(body))
         if self.path == "/api/app/update/apply":  # [mac-app updater] download, verify, swap the .app
             return self._run(updater.apply_update)
+        if self.path == "/api/feedback/add":
+            return self._run(lambda: feedback.add(body))
+        if self.path == "/api/feedback/edit":
+            return self._run(lambda: feedback.edit(str(body.get("id") or ""), body))
+        if self.path == "/api/feedback/delete":
+            return self._run(lambda: feedback.delete(str(body.get("id") or "")))
         if self.path.startswith("/api/team/"):
             return self._team_post(body)
         if self.path == "/api/data/refresh":

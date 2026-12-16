@@ -20,6 +20,7 @@ import core
 import datapolicy
 import geo_countries  # country list + location rules (also served to the UI picker)
 import meta_audiences  # [audiences] Audiences view + meta_audience change type
+import meta_leadforms  # [leadforms] new lead forms + lead form ads (meta_leadform, meta_new_ad lead_form_id)
 import progress
 
 import appconfig  # noqa: E402  (keys + vendor_hub on sys.path)
@@ -777,7 +778,8 @@ def _name(d, level, oid):
 TYPES = ("meta_status", "meta_budget", "meta_end", "meta_rename", "meta_targeting", "meta_placements", "meta_copy",
          "meta_carousel_copy", "meta_feed_copy", "meta_new_campaign", "meta_new_adset", "meta_new_ad", "meta_boost_post",
          "meta_test_split", "meta_test_creative", "meta_test_end",  # tests: meta_tests.py
-         "meta_audience")  # [audiences] meta_audiences.py
+         "meta_audience",  # [audiences] meta_audiences.py
+         "meta_leadform")  # [leadforms] meta_leadforms.py
 TEST_TYPES = ("meta_test_split", "meta_test_creative", "meta_test_end")
 NEW_TYPES = ("meta_new_campaign", "meta_new_adset", "meta_new_ad")
 OBJECTIVES = {"traffic": "OUTCOME_TRAFFIC", "awareness": "OUTCOME_AWARENESS", "engagement": "OUTCOME_ENGAGEMENT",
@@ -852,6 +854,8 @@ def summarise(c, d=None, items=None):
         return meta_tests.summarise(c, d, items if items is not None else _items())
     if t == meta_audiences.TYPE:
         return meta_audiences.summarise(c, d)
+    if t == meta_leadforms.TYPE:
+        return meta_leadforms.summarise(c)
     if t == "meta_new_campaign":
         b = f"campaign budget {_amount(c['daily_budget'], d)}/day" if c.get("daily_budget") else "ad set budgets"
         return f'Meta new campaign "{c["name"]}" ({_st(str(c.get("objective", "")).replace("OUTCOME_", ""))}, {b}, Paused)'
@@ -883,6 +887,8 @@ def summarise(c, d=None, items=None):
             src.append(f'uploaded {m.get("kind", "file")} "{m.get("name", c["media_id"][:8])}"')
         if c.get("from_ad"):
             src.append(f'copy of "{_name(d, "ad", c["from_ad"])}"')
+        if c.get("lead_form_id"):
+            src.append(meta_leadforms.form_name(sys.modules[__name__], c["lead_form_id"], items))
         return f'Meta new ad "{c["name"]}" in ad set "{where}" ({", ".join(src)}, Paused)'
     if t == "meta_boost_post":
         items = items if items is not None else _items()
@@ -1280,13 +1286,23 @@ def _cta_problems(c):
 
 
 def _new_ad_goal_problems(c, aset):
-    """Lead form ad sets (optimisation LEAD_GENERATION) need ads with a lead form. Studio can't attach one to an uploaded
-    file or a new carousel, so those are refused before the push (Meta would refuse them at push)."""
-    if aset.get("goal") != "LEAD_GENERATION":
+    """Lead form ad sets (optimisation LEAD_GENERATION) need ads with a lead form: lead_form_id (a form on the Page or a
+    new form in the draft), or a copy of an ad that already has one. A lead form only works in such an ad set."""
+    lead = aset.get("goal") == "LEAD_GENERATION"
+    if c.get("lead_form_id"):
+        if aset and not lead:
+            return ["lead_form_id: a lead form only works in an ad set that collects leads with an instant form "
+                    "(optimization_goal LEAD_GENERATION in a Leads campaign)"]
+        if c.get("cards"):
+            return ["a carousel can't carry a lead form in Studio yet: use one image or video"]
+        if c.get("cta") and c["cta"] not in meta_leadforms.LEAD_CTAS:
+            return [f"cta for a lead form ad: one of {', '.join(meta_leadforms.LEAD_CTAS)}"]
+        return []
+    if not lead:
         return []
     if c.get("cards") or (c.get("media_id") and not c.get("from_ad")):
-        return ["this ad set collects leads with a lead form (Lead generation): Studio can't add a lead form to an uploaded "
-                "file or a new carousel yet; copy an ad that already has the form (from_ad), or make the ad in Ads Manager"]
+        return ["this ad set collects leads with an instant form (Lead generation): give lead_form_id (a lead form, or a new "
+                "one in the draft), or copy an ad that already has a form (from_ad)"]
     return []
 
 
@@ -1364,6 +1380,10 @@ def check(c, d=None, items=None):
             p_, w_ = meta_audiences.check(c, d)
             problems += p_
             warnings += w_
+        elif t == meta_leadforms.TYPE:
+            p_, w_ = meta_leadforms.check(c, sys.modules[__name__])
+            problems += p_
+            warnings += w_
         elif t == "meta_new_campaign":
             _name_problems(c.get("name"), "the new campaign's name", problems, warnings)
             if c.get("objective") not in OBJECTIVES.values():
@@ -1406,6 +1426,7 @@ def check(c, d=None, items=None):
             elif not c.get("from_ad") and not c.get("media_id"):
                 problems.append("a new ad needs from_ad (copy an ad's image/video), media_id (an uploaded file) or cards (a carousel)")
             problems += _new_ad_goal_problems(c, aset)
+            problems += meta_leadforms.form_problems(c, sys.modules[__name__], items)
             src = None
             if c.get("from_ad"):
                 src = _find(d, "ad", c["from_ad"])
@@ -1423,7 +1444,7 @@ def check(c, d=None, items=None):
                 if c["media_id"] not in _media_index():
                     problems.append("media_id not found: upload the file again")
                 if not src:
-                    for k in ("link", "primary_text", "headline"):
+                    for k in (("primary_text", "headline") if c.get("lead_form_id") else ("link", "primary_text", "headline")):
                         if not c.get(k):
                             problems.append(f"a new ad from an uploaded file needs {k}")
             if c.get("link"):
@@ -1589,6 +1610,12 @@ def _normalise(c):
         c = meta_tests.normalise(c)
     if c.get("type") == meta_audiences.TYPE:
         c = meta_audiences.normalise(c)
+    if c.get("type") == meta_leadforms.TYPE:
+        c = meta_leadforms.normalise(c)
+    if c.get("type") == "meta_new_ad" and c.get("lead_form_draft"):
+        c["lead_form_id"] = "d-" + str(c.pop("lead_form_draft"))
+    if c.get("type") == "meta_new_ad" and "lead_form_id" in c and not c["lead_form_id"]:
+        c.pop("lead_form_id")
     for k in meta_audiences.AUD_KEYS:
         if c.get(k):
             c[k] = [str(x) for x in c[k]]
@@ -1633,7 +1660,7 @@ def _normalise(c):
     if c.get("type") == "meta_boost_post":
         c["channel"] = str(c.get("channel") or "facebook").lower()
         c["post_id"] = str(c.get("post_id") or "")
-    for k in ("campaign_id", "adset_id", "from_ad", "id"):
+    for k in ("campaign_id", "adset_id", "from_ad", "id", "lead_form_id"):
         if c.get(k) is not None and not isinstance(c[k], str):
             c[k] = str(c[k])
     return c
@@ -1655,7 +1682,7 @@ def add(changes, by="you", note=None):
                       "ts": dt.datetime.now().isoformat(timespec="seconds")})
     refs = {it["change"].pop("ref"): it["id"] for it in items if it["change"].get("ref")}
     for it in items:
-        for k in ("campaign_id", "adset_id"):
+        for k in ("campaign_id", "adset_id", "lead_form_id"):
             r = _ref(it["change"].get(k))
             if r in refs:
                 it["change"][k] = "d-" + refs[r]
@@ -1729,6 +1756,12 @@ def _overlay(kind, out, campaign_id, adset_id):
         c, t = it["change"], it["change"].get("type")
         mark = {"draft_id": it["id"], "by": it["by"]}
         try:
+            if t == meta_leadforms.TYPE:  # [leadforms] a new form shows in the Lead forms grid until it is pushed
+                if kind == "leadforms":
+                    out.insert(0, {"id": f"d-{it['id']}", "campaign_id": None, "ad_group_id": None, "lead_form": c.get("name"),
+                                   "status": "Draft", "delivery": "draft", "leads": None, "created": "", "_new": mark,
+                                   "questions": len(c.get("questions") or []), "note": GDPR_NOTE})
+                continue
             if t == "meta_new_campaign":
                 if kind == "campaigns" and not campaign_id and not adset_id:
                     out.insert(0, {"id": f"d-{it['id']}", "campaign_id": f"d-{it['id']}", "ad_group_id": None, "campaign": c.get("name"),
@@ -2287,8 +2320,39 @@ def _wider(old_tg, new_tg):
     return False
 
 
+def _with_form(step, c, items):
+    """[leadforms] A new ad that opens a lead form: the creative's button points at the form. A form that is new in this
+    draft does not exist yet, so Meta checks the creative with a form already on the Page as a stand-in and the push
+    fills in the new form's id (lead_form_ref)."""
+    fid = c.get("lead_form_id")
+    if not fid:
+        return step
+    me = sys.modules[__name__]
+    cr = step["creative"]
+    if cr.get("asset_feed_spec"):
+        raise ValueError("this ad has several texts (a feed spec): Studio can't add a lead form to it yet; use an uploaded file")
+    if "object_story_spec" not in cr:
+        raise ValueError("this ad's format can't carry a lead form")
+    fref = _ref(fid)
+    cta = c.get("cta") or (None if c.get("from_ad") else meta_leadforms.DEFAULT_CTA)  # a copy keeps its button when it fits
+    if fref:
+        stand = meta_leadforms.stand_in(me)
+        meta_leadforms.set_form(cr["object_story_spec"], stand or "0", cta)
+        step["lead_form_ref"] = fref
+        if stand and step.get("check_creative", True):
+            step["stand_in"] = step.get("stand_in") or "lead form"
+            step["line"] += "; opens the new lead form (Meta checked the ad with a form already on the Page as a stand-in)"
+        else:
+            step["check_creative"] = False
+            step["line"] += "; opens the new lead form (Meta checks the ad at push, once the form exists)"
+    else:
+        meta_leadforms.set_form(cr["object_story_spec"], fid, cta)
+        step["line"] += "; opens " + meta_leadforms.form_name(me, fid, items if items is not None else _items())
+    return step
+
+
 RECHECK = ("meta_audience", "meta_targeting", "meta_placements")  # [audiences] re-checked at preview / push
-PHASE = {"audience": -1, "new_campaign": 0, "new_adset": 1, "new_ad": 2, "study": 4, "study_end": 5, "audience_delete": 6}  # edits: 3
+PHASE = {"audience": -1, "leadform": -1, "new_campaign": 0, "new_adset": 1, "new_ad": 2, "study": 4, "study_end": 5, "audience_delete": 6}  # edits: 3
 
 
 def ops_for(c, items=None):
@@ -2307,6 +2371,11 @@ def ops_for(c, items=None):
         return steps
     if t == meta_audiences.TYPE:  # [audiences] reads only here; nothing reaches Meta before Push live
         return meta_audiences.ops_for(c, sys.modules[__name__])
+    if t == meta_leadforms.TYPE:  # [leadforms] no Meta call here; the form is made at push
+        bad = meta_leadforms.check(c, sys.modules[__name__])[0]
+        if bad:  # checked again: a synced or merged draft never went through add()
+            raise ValueError("; ".join(bad))
+        return meta_leadforms.ops_for(c, sys.modules[__name__])
     if t == "meta_new_campaign":
         d = load()
         p = {"name": c["name"], "objective": c["objective"], "status": "PAUSED", "special_ad_categories": c.get("special_ad_categories") or []}
@@ -2353,8 +2422,9 @@ def ops_for(c, items=None):
             px = c.get("pixel_id") or _pixel()
             p["promoted_object"] = ({"pixel_id": px, "custom_event_type": ev.upper()} if ev.upper() in STD_EVENTS
                                     else {"pixel_id": px, "custom_event_type": "OTHER", "custom_event_str": ev})
-        elif goal == "LEAD_GENERATION":
+        elif goal == "LEAD_GENERATION":  # instant form ad set: the form opens on the ad itself
             p["promoted_object"] = {"page_id": _page_for_account(d)}
+            p["destination_type"] = "ON_AD"
         if c.get("start_date") and dt.date.fromisoformat(c["start_date"]) > dt.date.today():
             p["start_time"] = f"{c['start_date']}T00:00:00+0000"
         if c.get("end_date"):
@@ -2419,8 +2489,8 @@ def ops_for(c, items=None):
             return [{**base, "line": line, "creative": cr, "card_media": mids, "check_creative": check_creative,
                      "stand_in": used_stand_in, "source_creative": None if aref else _any_creative(c["adset_id"])}]
         if not c.get("media_id"):
-            return [{**base, "line": f'new ad "{c["name"]}" (Paused) in {where}, copy of ad {c["from_ad"]}',
-                     "creative": _creative_params(src_cr, c, c["name"] + " (Studio)"), "source_creative": src_cr["id"]}]
+            return [_with_form({**base, "line": f'new ad "{c["name"]}" (Paused) in {where}, copy of ad {c["from_ad"]}',
+                                "creative": _creative_params(src_cr, c, c["name"] + " (Studio)"), "source_creative": src_cr["id"]}, c, items)]
         m = media_info(c["media_id"])
         have = (m.get("uploads") or {}).get(act())
         cr = _media_creative(c, src_cr, m["kind"], c["name"] + " (Studio)")
@@ -2447,8 +2517,9 @@ def ops_for(c, items=None):
                 line += f"; the {m['kind']} is uploaded at push and Meta checks the creative then"
         if m["kind"] == "video" and not slot:
             line += ". Video: Studio waits for Meta to finish processing it (up to 10 minutes)"
-        return [{**base, "line": line, "creative": cr, "media_id": c["media_id"], "media_kind": m["kind"], "check_creative": check_creative,
-                 "stand_in": used_stand_in, "source_creative": (src_cr or {}).get("id") or (None if aref else _any_creative(c["adset_id"]))}]
+        return [_with_form({**base, "line": line, "creative": cr, "media_id": c["media_id"], "media_kind": m["kind"],
+                            "check_creative": check_creative, "stand_in": used_stand_in,
+                            "source_creative": (src_cr or {}).get("id") or (None if aref else _any_creative(c["adset_id"]))}, c, items)]
     if t == "meta_boost_post":
         aref = _ref(c["adset_id"])
         if aref:
@@ -2610,6 +2681,8 @@ def _validate(s):
         return meta_tests.check_step(s)
     if s["kind"] in meta_audiences.STEP_KINDS:  # [audiences] no validate_only POST for audiences (not proven on Meta)
         return meta_audiences.check_step(s)
+    if s["kind"] in meta_leadforms.STEP_KINDS:  # [leadforms] no validate_only for lead forms: a POST would make a real one
+        return meta_leadforms.check_step(s)
     if s["kind"] == "update":
         post(s["id"], s["params"], validate=True, retry_rate=False)
     elif s["kind"] == "create":
@@ -2834,7 +2907,8 @@ def plan(tick=False, only=None, enable_new=False, workers=None, on_check=None, c
                             raise ValueError(f"the same field is changed twice in this draft (also in: {touched[key]})")
                         if s["kind"] == "update":
                             touched[key] = it["summary"]
-                        for ref in list((s.get("refs") or {}).values()) + ([s["adset_ref"]] if s.get("adset_ref") else []) + list(s.get("needs") or []):
+                        for ref in (list((s.get("refs") or {}).values()) + ([s["adset_ref"]] if s.get("adset_ref") else [])
+                                    + ([s["lead_form_ref"]] if s.get("lead_form_ref") else []) + list(s.get("needs") or [])):
                             if ref not in pool:
                                 raise ValueError("it belongs to a new campaign / ad set that is no longer in the draft (or not in this push)")
                         ok_steps.append(s)
@@ -2977,6 +3051,10 @@ def _do(s, ctx=None):
                 ch.pop("picture", None)
                 ups.append({"media_id": mid, **ref})
             rec["uploaded_cards"] = ups
+        if s.get("lead_form_ref"):  # [leadforms] the form made earlier in this push
+            oss = creative["object_story_spec"]
+            cta = ((oss.get("link_data") or oss.get("video_data") or {}).get("call_to_action") or {}).get("type")
+            meta_leadforms.set_form(oss, ctx[s["lead_form_ref"]], cta)
         adset = ctx[s["adset_ref"]] if s.get("adset_ref") else s["adset"]
         new_cr = post(f"{act()}/adcreatives", creative)["id"]
         ad = post(f"{act()}/ads", {"name": s["name"], "adset_id": adset, "status": s.get("status", "PAUSED"),
@@ -2990,6 +3068,8 @@ def _do(s, ctx=None):
         return meta_tests.do(s, ctx)
     if s["kind"] in meta_audiences.STEP_KINDS:
         return meta_audiences.do(s, sys.modules[__name__])
+    if s["kind"] in meta_leadforms.STEP_KINDS:
+        return meta_leadforms.do(s, sys.modules[__name__], ctx)
     raise ValueError(s["kind"])
 
 
@@ -3120,6 +3200,8 @@ def _reverse(done, tick=None, guard=False, skipped=None, untouched=None):
         try:
             if r["undo"] == "delete-audience":  # [audiences] an audience Studio made in that push
                 delete(r["id"])
+            elif r["undo"] == meta_leadforms.UNDO:  # [leadforms] a form Studio made: archived (Meta can't delete forms)
+                meta_leadforms.archive(r, sys.modules[__name__])
             else:
                 params = r["undo"]
                 if guard:
@@ -3713,8 +3795,24 @@ CHANGE_REFERENCE = """Meta (account "meta") draft changes. ids are Meta ids from
   {"type":"meta_new_ad","adset_id":"<id> or d-s1","name":"..","primary_text":"..","link":"<see more link>","cta":"..",
    "cards":[{"media_id":"<uploaded image>","name":"<card headline>","description":"..","link":"..","cta":"(optional)"}, ..]}
      (a new carousel: 2-10 cards, each an uploaded image; no from_ad / media_id. Cards keep their order and Meta adds
-      no end card. Images are uploaded at Push live. Always created Paused. Uploaded-file and carousel ads are refused in
-      Lead generation ad sets: Studio can't attach a lead form; copy an ad that has one with from_ad)
+      no end card. Images are uploaded at Push live. Always created Paused. A carousel can't carry a lead form)
+  Lead ads (instant forms), all in one add_to_draft call:
+  {"type":"meta_leadform","ref":"f1","name":"..","locale":"en_GB","intro":{"headline":"..","text":"..","button":".."},
+   "questions":[{"type":"FULL_NAME"},{"type":"EMAIL"},{"type":"PHONE"},
+                {"type":"CUSTOM","label":"Which destination?","options":["Egypt","Maldives"]},{"type":"CUSTOM","label":"Anything else?"}],
+   "privacy_url":"https://../privacy-policy/","privacy_text":"Privacy policy",
+   "thank_you":{"title":"..","body":"..","button":"..","url":"https://.."},"higher_intent":true}
+     (a new lead form on the ad account's Facebook Page. Standard question types: FULL_NAME, FIRST_NAME, LAST_NAME, EMAIL,
+      PHONE, CITY, COUNTRY, STATE, ZIP, STREET_ADDRESS, DATE_OF_BIRTH, GENDER, JOB_TITLE, COMPANY_NAME, WORK_EMAIL,
+      WORK_PHONE_NUMBER; CUSTOM with 2-15 options = multiple choice, without = short answer. higher_intent false = "More
+      volume" (no review screen). Meta has no test run for forms: Studio checks it, Meta checks it at push. A form can't be
+      deleted on Meta, so undo archives it. Studio never reads the leads themselves)
+  then a Leads campaign ("objective":"leads"), an ad set with "optimization_goal":"LEAD_GENERATION" (the form opens on the ad;
+  Page from the ad account) and ads with "lead_form_id":"<form id from list_entities leadforms> or d-f1":
+  {"type":"meta_new_ad","adset_id":"d-s1","name":"..","media_id":"..","primary_text":"..","headline":"..","cta":"SIGN_UP",
+   "lead_form_id":"d-f1"}   (no link needed; cta for lead ads: SIGN_UP, LEARN_MORE, APPLY_NOW, GET_QUOTE, SUBSCRIBE,
+     DOWNLOAD, GET_OFFER, BOOK_TRAVEL, CONTACT_US, INQUIRE_NOW, REQUEST_TIME; from_ad + lead_form_id copies an ad and points
+     it at the form. A lead form ad set needs a form on every new ad; a form only works in such an ad set)
   Links: https:// (or http://) with a website address, no spaces. cta: one of the call to action types in meta_config
   (LEARN_MORE, BOOK_NOW, SHOP_NOW, GET_QUOTE, SEE_DETAILS, ...). Names can't be empty.
   "ref" names a new campaign / ad set inside one add_to_draft call; "d-<ref or draft item id>" points at it.

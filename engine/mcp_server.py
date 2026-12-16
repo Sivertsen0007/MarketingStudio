@@ -57,8 +57,9 @@ TOOLS = [
                     "in Studio Settings), with stats for the period: cost, impressions, clicks, ctr, cpc, conversions, conv_value, "
                     "cost_per_conv. Google kinds: " + ", ".join(GOOGLE_KINDS) + " (asset_group_assets, user_lists and recommendations are "
                     "API only). Meta kinds: " + ", ".join(meta.GRIDS) + "; stats for the period on spend, impressions, reach, frequency, "
-                    "clicks, ctr, cpc, cpm, results, cost_per_result. audiences and leadforms are read only and personal data: UK GDPR "
-                    "check needed before any upload/download; never download leads. The account's structure comes from the cache only "
+                    "clicks, ctr, cpc, cpm, results, cost_per_result. audiences and leadforms list names and counts only (personal data: UK "
+                    "GDPR check needed before any upload/download; never download leads). New lead forms and lead ads go through "
+                    "add_to_draft (meta_leadform + meta_new_ad lead_form_id). The account's structure comes from the cache only "
                     "(nothing cached: call refresh_data first); stats for a period nobody has viewed yet are fetched once, read-only, "
                     "then cached. Scope with campaign / ad_group names (substring match on campaign if not exact); for Meta ad_group = ad set.",
      "inputSchema": {"type": "object", "properties": {

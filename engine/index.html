@@ -907,7 +907,7 @@ $("#treeSearch").oninput = renderTree;
 const ADD_LABEL = {google:{campaigns:"New campaign", ad_groups:"New ad group", keywords:"New keywords", negatives:"New negative keywords", ads:"New ad",
   sitelinks:"New sitelink", callouts:"New callouts", locations:"Exclude locations", asset_group_assets:"New PMax assets", user_lists:"Add audiences",
   shared_lists:"Attach shared lists", videos:"Add video"},
-  meta:{campaigns:"New campaign", adsets:"New ad set", ads:"New ad", audiences:"New audience", tests:"New test"}};
+  meta:{campaigns:"New campaign", adsets:"New ad set", ads:"New ad", audiences:"New audience", leadforms:"New lead form", tests:"New test"}};
 const canAdd = () => !!(isMeta() ? META_ADD[S.kind] : ADD[S.kind]);  // G10: no Add button where Studio can't add anything
 function renderTabs(){
   $("#addBtn").textContent = (ADD_LABEL[chan()] || {})[S.kind] || "Add";
@@ -2114,6 +2114,50 @@ function readFile(f){ return new Promise((ok, bad) => { const fr = new FileReade
 const META_ADD = {
   tests(){ return window.MetaTests && MetaTests.add("split") }, // [meta tests]
   audiences(){ return window.Audiences && Audiences.add("website") }, // [audiences]
+  leadforms(){ // [leadforms] a new instant form on the ad account's Page (meta_leadform), made at push
+    const std = [["FULL_NAME", "Full name", 1], ["EMAIL", "Email", 1], ["PHONE", "Phone number", 0], ["COUNTRY", "Country", 0], ["CITY", "City", 0],
+      ["FIRST_NAME", "First name", 0], ["LAST_NAME", "Last name", 0], ["DATE_OF_BIRTH", "Date of birth", 0]];
+    const last = JSON.parse(localStorage.getItem("ms_leadform_last") || "{}");
+    showDialog("New lead form", `<p class="hint">A new instant form on the ad account's Facebook Page. It is made on Meta when you push live; ads in a Lead generation ad set can open it. A lead form can't be deleted on Meta: undo archives it. Studio never downloads the leads.</p>
+      <div class="row"><label>Form name</label><input id="lf_name" placeholder="Internal name, e.g. ML Red Sea guide - lead magnet 2027-01"></div>
+      <div class="row"><label>Form type</label><span><label class="tick" style="margin:2px 0"><input type="radio" name="lf_int" value="1" checked> Higher intent (a review step before submit: fewer, better leads)</label>
+        <label class="tick" style="margin:2px 0"><input type="radio" name="lf_int" value="0"> More volume (quick to submit)</label></span></div>
+      <div class="row"><label>Language</label><select id="lf_loc">${["en_GB", "en_US", "da_DK", "de_DE", "fr_FR", "es_ES", "it_IT", "nl_NL", "sv_SE", "nb_NO", "pl_PL", "pt_PT"].map(l => `<option${l === (last.locale || "en_GB") ? " selected" : ""}>${l}</option>`).join("")}</select></div>
+      <div class="fld" style="margin-top:8px"><b>Intro</b> <span class="hint">(optional: the first screen)</span></div>
+      <div class="row"><label>Headline</label><input id="lf_ih" maxlength="60"></div>
+      <div class="row"><label>Text</label><textarea id="lf_it" rows="3" maxlength="700"></textarea></div>
+      <div class="row"><label>Button</label><input id="lf_ib" maxlength="30" placeholder="Continue"></div>
+      <div class="fld" style="margin-top:8px"><b>Questions</b></div>
+      <div class="row"><label>Prefilled from Facebook</label><span>${std.map(([v, l, on]) => `<label class="tick" style="margin:2px 8px 2px 0;display:inline-flex"><input type="checkbox" data-lfq="${v}"${on ? " checked" : ""}> ${l}</label>`).join("")}</span></div>
+      <div class="row" style="align-items:start"><label>Own questions</label><span><textarea id="lf_cq" rows="4" placeholder="One per line. Multiple choice: Question | option 1, option 2, option 3&#10;Which destination? | Egypt, Maldives, Indonesia&#10;When would you like to travel?"></textarea>
+        <div class="hint">A line without | is a short answer. 2-15 options per question.</div></span></div>
+      <div class="fld" style="margin-top:8px"><b>Privacy</b></div>
+      <div class="row"><label>Privacy policy URL</label><input id="lf_pu" value="${esc(last.privacy_url || "")}" placeholder="https://.../privacy-policy/"></div>
+      <div class="row"><label>Link text</label><input id="lf_pt" value="${esc(last.privacy_text || "Privacy policy")}" maxlength="70"></div>
+      <div class="fld" style="margin-top:8px"><b>After submit</b></div>
+      <div class="row"><label>Title</label><input id="lf_tt" maxlength="60" placeholder="Thanks, you're all set"></div>
+      <div class="row"><label>Text</label><textarea id="lf_tb" rows="2" maxlength="400"></textarea></div>
+      <div class="row"><label>Button</label><input id="lf_tbn" maxlength="30" placeholder="Visit website"></div>
+      <div class="row"><label>Button opens</label><input id="lf_tu" value="${esc(last.thank_you_url || "")}" placeholder="https://..."></div>${noteRow}`,
+      [["Add to draft", () => {
+        if (!val("lf_name")) return toast("Give the form a name");
+        const qs_ = [...document.querySelectorAll("[data-lfq]:checked")].map(b => ({type:b.dataset.lfq}));
+        for (const line of val("lf_cq").split("\n").map(x => x.trim()).filter(Boolean)){
+          const [label, opts] = line.split("|").map(x => x.trim());
+          const q = {type:"CUSTOM", label}; if (opts) q.options = opts.split(",").map(x => x.trim()).filter(Boolean);
+          qs_.push(q);
+        }
+        if (!qs_.length) return toast("Tick or write at least one question");
+        if (!val("lf_pu")) return toast("A lead form needs your privacy policy URL");
+        if (!val("lf_tt") || !val("lf_tu")) return toast("Give the after-submit screen a title and the website its button opens");
+        const c = {type:"meta_leadform", name:val("lf_name"), locale:val("lf_loc"), questions:qs_, privacy_url:val("lf_pu"), privacy_text:val("lf_pt") || "Privacy policy",
+          thank_you:{title:val("lf_tt"), body:val("lf_tb"), button:val("lf_tbn") || "Visit website", url:val("lf_tu")},
+          higher_intent:(document.querySelector("[name=lf_int]:checked") || {}).value !== "0"};
+        if (val("lf_ih")) c.intro = {headline:val("lf_ih"), text:val("lf_it"), button:val("lf_ib") || "Continue"};
+        localStorage.setItem("ms_leadform_last", JSON.stringify({locale:c.locale, privacy_url:c.privacy_url, privacy_text:c.privacy_text, thank_you_url:c.thank_you.url}));
+        submit([c], val("f_note"));
+      }, "primary"]]);
+  },
   campaigns(){
     showDialog("New Meta campaign", `<p class="hint">New campaigns are created <b>Paused</b>, with lowest-cost bidding. Nothing changes on Meta until you push live.</p>
       <div class="row"><label>Name</label><input id="f_name"></div>
@@ -2133,8 +2177,7 @@ const META_ADD = {
     const camps = await api("/api/grid?" + qs({acct:S.acct, kind:"campaigns", status:"all"}));
     const camp = camps.find(c => String(c.id) === S.camp);
     if (!camp) return toast("Couldn't find that campaign: refresh and try again");
-    // M14: Studio can't attach a lead form, so a new ad set never optimises for lead generation here (make those in Ads Manager)
-    const cbo = /^Campaign \(CBO/.test(camp.budget_level || ""), allGoals = META_GOALS[camp.objective] || [], goals = allGoals.filter(g => g !== "LEAD_GENERATION");
+    const cbo = /^Campaign \(CBO/.test(camp.budget_level || ""), allGoals = META_GOALS[camp.objective] || [], goals = allGoals;
     const iso = d => d.toISOString().slice(0, 10);
     showDialog("New ad set in " + sc.campaign, `<p class="hint">New ad sets are created <b>Paused</b>. Objective: ${esc(camp.objective)}${camp._new ? " (new campaign in the draft)" : ""}.</p>
       <div class="row"><label>Name</label><input id="f_name"></div>
@@ -2144,7 +2187,7 @@ const META_ADD = {
       <div class="row"><label>Start date</label><input id="f_start" type="date" min="${iso(new Date())}" placeholder="blank = when it is turned on"></div>
       <div class="row"><label>End date</label><input id="f_end" type="date" min="${iso(new Date())}"></div>
       <div class="row"><label>Optimisation</label><select id="f_goal"><option value="">Default${goals.length ? ` (${goalLabel(goals[0])})` : ""}</option>${goals.slice(1).map(g => `<option value="${g}">${goalLabel(g)}</option>`).join("")}</select></div>
-      ${allGoals.includes("LEAD_GENERATION") ? `<p class="hint">Lead generation (instant forms) needs a lead form, which Studio can't attach: make those ad sets in Ads Manager.</p>` : ""}
+      ${allGoals.includes("LEAD_GENERATION") ? `<p class="hint">Lead generation = instant form: people fill in a lead form on the ad, without leaving Facebook / Instagram. Every ad in it opens a lead form (make one under Lead forms, or pick an existing one when you add the ad).</p>` : ""}
       <div class="fld" style="margin-top:6px"><b>Placements</b>${plWidget({advantage:true, plats:{}})}</div>${noteRow}`,
       [["Add to draft", () => {
         const pl = readPl();
@@ -2162,21 +2205,24 @@ const META_ADD = {
   },
   async ads(){
     const sc = needScope("ad_group"); if (!sc) return;
-    // M14: an ad set that collects leads with an instant form needs ads with that form: Studio can only copy such an ad (from_ad)
+    // [leadforms] an ad set that collects leads with an instant form: every new ad opens a lead form (lead_form_id)
     let sets = []; try { sets = await api("/api/grid?" + qs({acct:S.acct, kind:"adsets", status:"all"})) } catch(e) {}
     const leadSet = x => /^lead.?generation$/i.test(String(x.optimisation || "").trim());
-    const lead = sets.some(x => String(x.id) === String(S.ag) && leadSet(x)), leadIds = new Set(sets.filter(leadSet).map(x => String(x.id)));
+    const lead = sets.some(x => String(x.id) === String(S.ag) && leadSet(x));
+    let forms = [];
+    if (lead){ try { forms = (await api("/api/grid?" + qs({acct:S.acct, kind:"leadforms"}))).filter(f => f._new || /^active$/i.test(f.status)) } catch(e) {} }
+    if (lead && !forms.length) return showDialog("New ad in " + sc.ad_group, `<div class="warnl">This ad set collects leads with an instant form, so every ad in it opens a lead form. There is no active lead form yet: make one first under Lead forms (New lead form), then add the ad.</div>`, []);
     let ads = (await api("/api/grid?" + qs({acct:S.acct, kind:"ads", ad_group_id:S.ag}))).filter(a => a.editable && !a._new), where = "this ad set";
-    if (!ads.length){ ads = (await api("/api/grid?" + qs({acct:S.acct, kind:"ads"}))).filter(a => a.editable && !a._new && (!lead || leadIds.has(String(a.ad_group_id)))); where = "the account" }
-    if (lead && !ads.length) return showDialog("New ad in " + sc.ad_group, `<div class="warnl">This ad set collects leads with an instant form. A new ad here needs the form, and Studio can only copy an ad that already has one: there is none to copy yet. Make the first ad in Ads Manager.</div>`, []);
+    if (!ads.length){ ads = (await api("/api/grid?" + qs({acct:S.acct, kind:"ads"}))).filter(a => a.editable && !a._new); where = "the account" }
+    const formRow = lead ? `<div class="row"><label>Lead form</label><select id="f_form">${forms.map(f => `<option value="${esc(f.id)}">${esc(f.lead_form)}${f._new ? " (new, in the draft)" : ""}</option>`).join("")}</select></div>` : "";
     let media = null;
     showDialog("New ad in " + sc.ad_group, `<p class="hint">New ads are created <b>Paused</b>. Nothing changes on Meta until you push live.</p>
       <p class="hint">This makes a single image or video ad with one text. Carousels and ads with several texts (headlines, primary texts) are made via Claude: ask Claude to add one to the draft.</p>
-      ${lead ? `<div class="warnl">This ad set collects leads with an instant form, so the new ad copies an ad that already has the form (an upload has no form).</div>` : ""}
+      ${lead ? `<p class="hint">This ad set collects leads with an instant form: the ad's button opens the lead form you pick. No website link is needed.</p>${formRow}` : ""}
       <div class="row"><label>Image or video</label><span>
         <label class="tick" style="margin:2px 0"><input type="radio" name="f_src" value="copy" ${ads.length ? "checked" : "disabled"}> Copy the image/video of an existing ad${ads.length ? "" : " (none to copy)"}</label>
-        <label class="tick" style="margin:2px 0"><input type="radio" name="f_src" value="upload" ${ads.length ? "" : "checked"} ${lead ? "disabled" : ""}> Upload a new image or video</label>
-        <label class="tick" style="margin:2px 0"><input type="radio" name="f_src" value="library" ${lead ? "disabled" : ""}> Use a file from the media library</label></span></div>
+        <label class="tick" style="margin:2px 0"><input type="radio" name="f_src" value="upload" ${ads.length ? "" : "checked"}> Upload a new image or video</label>
+        <label class="tick" style="margin:2px 0"><input type="radio" name="f_src" value="library"> Use a file from the media library</label></span></div>
       <div id="srcLib"><div class="row" style="align-items:start"><label>Media library</label><div id="libList" class="medlib"><div class="hint" style="padding:8px 0">Loading ...</div></div></div></div>
       <div id="srcCopy"><div class="row"><label>Copy from</label><select id="f_from">${ads.map(a => `<option value="${a.id}">${esc(a.ad)} (${esc(a.format)}${where === "the account" ? ", " + esc(a.ad_set) : ""})</option>`).join("")}</select></div></div>
       <div id="srcUp"><div class="row"><label>File</label><span><input type="file" id="f_file" accept=".jpg,.jpeg,.png,.mp4,.mov,image/jpeg,image/png,video/mp4,video/quicktime"><div id="upOut" class="hint">JPG or PNG up to 30 MB, MP4 or MOV up to 250 MB. Kept on this Mac; uploaded to Meta only when you push live.</div></span></div><div id="upPrev"></div></div>
@@ -2184,16 +2230,16 @@ const META_ADD = {
       [["Add to draft", () => {
         const name = val("f_name"); if (!name) return toast("Give the ad a name");
         const pt = $("#f_pt").value.trim();
-        const badLink = linkProblem(val("f_ln"), "Link");
-        if (lead && src() !== "copy") return toast("This ad set collects leads: copy an ad that has the form");
+        const badLink = lead && !val("f_ln") ? "" : linkProblem(val("f_ln"), "Link");
+        const form = lead ? {lead_form_id:val("f_form")} : {};
         if (src() === "upload" || src() === "library"){
           if (!media) return toast(src() === "library" ? "Pick a file from the media library first" : "Upload an image or video first");
-          if (!pt || !val("f_hl") || !val("f_ln")) return toast("An uploaded image or video needs primary text, a headline and a link");
+          if (!pt || !val("f_hl") || (!lead && !val("f_ln"))) return toast(lead ? "An uploaded image or video needs primary text and a headline" : "An uploaded image or video needs primary text, a headline and a link");
           if (badLink) return toast(badLink);
           return submit([{type:"meta_new_ad", adset_id:S.ag, media_id:media.media_id, name, primary_text:pt, headline:val("f_hl"),
-            ...(val("f_ds") ? {description:val("f_ds")} : {}), link:val("f_ln"), cta:val("f_cta")}], val("f_note"));
+            ...(val("f_ds") ? {description:val("f_ds")} : {}), ...(val("f_ln") ? {link:val("f_ln")} : {}), cta:val("f_cta"), ...form}], val("f_note"));
         }
-        const a = ads.find(a => a.id === val("f_from")), c = {type:"meta_new_ad", adset_id:S.ag, from_ad:a.id, name};
+        const a = ads.find(a => a.id === val("f_from")), c = {type:"meta_new_ad", adset_id:S.ag, from_ad:a.id, name, ...form};
         if (badLink && val("f_ln") !== (a.link || "")) return toast(badLink);
         if (pt !== (a.primary_text || "").trim()) c.primary_text = pt;
         if (val("f_hl") !== a.headline) c.headline = val("f_hl");
@@ -2208,8 +2254,10 @@ const META_ADD = {
       if (src() !== srcWas){ media = null; srcWas = src(); document.querySelectorAll("[name=f_lib]").forEach(r => r.checked = false) }
       $("#srcCopy").style.display = up ? "none" : ""; $("#srcUp").style.display = src() === "upload" ? "" : "none"; $("#srcLib").style.display = src() === "library" ? "" : "none";
       if (src() === "library" && !libLoaded){ libLoaded = true; loadLib() }
-      const a = up ? {primary_text:"", headline:"", description:"", link:"", cta:"LEARN_MORE"} : ads.find(a => a.id === val("f_from"));
-      $("#copyBox").innerHTML = (up ? `<p class="hint">Primary text, headline and link are needed for an uploaded file.</p>` : "") + copyFields(a); copyCounters();
+      const a = up ? {primary_text:"", headline:"", description:"", link:"", cta:lead ? "SIGN_UP" : "LEARN_MORE"} : ads.find(a => a.id === val("f_from"));
+      $("#copyBox").innerHTML = (up ? `<p class="hint">Primary text, headline${lead ? "" : " and link"} are needed for an uploaded file.</p>` : "") + copyFields(a);
+      if (lead){ const ln = $("#f_ln"); if (ln){ ln.closest(".row").style.display = "none" } }
+      copyCounters();
     };
     let srcWas = src(), libLoaded = false, lib = [];
     const loadLib = async () => {
@@ -2656,12 +2704,14 @@ function renderEdit(r){
     return;
   }
   if (r._new && S.kind === "ads") return editNewAd(r);
-  if (r._new){ b.innerHTML = `<div class="empty">New ${S.kind === "campaigns" ? "campaign" : "ad set"} in the draft: <b>${esc(r.campaign && S.kind === "campaigns" ? r.campaign : r.ad_set)}</b>.<br>Created Paused when you push live.<br><br>Pick it in the tree to add ${S.kind === "campaigns" ? "ad sets" : "ads"} to it. To change it, remove it from the draft (Draft tab) and add it again.</div>`; editFoot([]); return }
+  if (r._new && S.kind !== "leadforms"){ b.innerHTML = `<div class="empty">New ${S.kind === "campaigns" ? "campaign" : "ad set"} in the draft: <b>${esc(r.campaign && S.kind === "campaigns" ? r.campaign : r.ad_set)}</b>.<br>Created Paused when you push live.<br><br>Pick it in the tree to add ${S.kind === "campaigns" ? "ad sets" : "ads"} to it. To change it, remove it from the draft (Draft tab) and add it again.</div>`; editFoot([]); return }
   if (S.kind === "ads") return editAd(r);
   if (S.kind === "adsets") return editAdset(r);
   if (S.kind === "campaigns") return editCampaign(r);
-  b.innerHTML = S.kind === "leadforms"
-    ? `<div class="edit-head"><div><div class="t">${esc(r.lead_form)}</div><div class="s">${esc(r.status)} · ${esc(r.leads ?? "?")} leads · created ${esc(r.created)}</div></div></div><p class="hint">Lead forms are read-only in Studio. Studio never downloads the leads.</p><div class="warnl">${esc(r.note || GDPR_HINT)}</div>`
+  b.innerHTML = S.kind === "leadforms" && r._new
+    ? `<div class="edit-head"><div><div class="t">${esc(r.lead_form)}</div><div class="s">New lead form in the draft · ${esc(r.questions)} questions</div></div></div><p class="hint">Made on the ad account's Facebook Page when you push live. To change it, remove it from the draft (Draft tab) and add it again. Ads in a Lead generation ad set can already pick it.</p>`
+    : S.kind === "leadforms"
+    ? `<div class="edit-head"><div><div class="t">${esc(r.lead_form)}</div><div class="s">${esc(r.status)} · ${esc(r.leads ?? "?")} leads · created ${esc(r.created)}</div></div></div><p class="hint">Existing lead forms can't be edited (Meta doesn't allow it): make a new one with Add. Studio never downloads the leads.</p><div class="warnl">${esc(r.note || GDPR_HINT)}</div>`
     : `<div class="edit-head"><div><div class="t">${esc(r.audience)}</div><div class="s">${esc(r.type)} · ${esc(r.size)}</div></div></div><p class="hint">Audiences are read-only in Studio.</p>${r.note ? `<div class="warnl">${esc(r.note)}</div>` : ""}`;
   editFoot([]);
 }

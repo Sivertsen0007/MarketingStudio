@@ -428,7 +428,12 @@ link go through Business Suite, never through the API.
 1. **New post**, post type **Story**. Add 1 to 10 frames in order (vertical JPG / PNG, ideally 1080x1920, or MP4 / MOV of
    3 to 60 seconds and up to 100 MB). Tick Instagram and / or Facebook (stories have no LinkedIn and no caption).
 2. Add the **link**: the URL (https), optional sticker text (up to 25 characters) and the frame that carries it (default the
-   last one). Drag the sticker on the 9:16 preview to where it should sit; it must stay inside the dashed safe zone.
+   last one). Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
+   middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
+   bottom 6% (the reply bar) and the outer 4% at the sides; closer than that to the bars is fine, with a warning to check it
+   on a phone.
+   The **Stories** view shows every story set as a phone preview, grouped by day: step through the frames, fix the sticker,
+   its text and link right there, **Approve**, then **Send approved to Business Suite**.
 3. Pick the planned time: **20 minutes to 29 days ahead** (Business Suite's limit). The checks say what is wrong.
 4. **Send to Business Suite** (your button). Studio checks the set and marks it *Waiting for Business Suite*. Nothing is
    sent to Meta. **Cancel** puts it back to draft.

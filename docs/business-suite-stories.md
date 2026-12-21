@@ -47,6 +47,8 @@ Never post a story straight away, never touch other scheduled content, and never
 
 - The sticker appears in the middle of the editor. Drag it to the target: `story_link.x` across and `story_link.y` down the
   frame (`pixel` gives the same point on 1080x1920).
+- `x` 0.5 means centred horizontally: keep the sticker exactly in the middle (equal space left and right). A `y` near the
+  bottom (up to 0.94) is allowed and common; it sits just above Instagram's reply bar.
 - In a 1470x746 viewport the editor image spans x 905 to 1236 and starts at y 135 (about 588 high for 9:16, partly below
   the fold). So the target is roughly x = 905 + x * 331 and y = 135 + y * 588 on screen; scroll if it is below the fold.
 - What you see in the editor is what goes live. Don't nudge twice blindly: take a zoomed screenshot and check before you

@@ -153,11 +153,16 @@ class StoryChecks(unittest.TestCase):
 
     def test_link_sticker(self):
         for lk, why in (({"url": "http://example.com"}, "https://"), ({"url": "https://"}, "https://"), ({"url": ""}, "add the URL"),
-                        ({"text": "x" * 26}, "26 characters"), ({"x": 0.02}, "safe zone"), ({"y": 0.9}, "safe zone"),
-                        ({"y": 0.1}, "safe zone"), ({"x": 0.97}, "safe zone"), ({"frame": 5}, "frame 6 does not exist")):
+                        ({"text": "x" * 26}, "26 characters"), ({"x": 0.02}, "off the side"), ({"y": 0.96}, "reply bar"),
+                        ({"y": 0.05}, "progress bar"), ({"x": 0.97}, "off the side"), ({"frame": 5}, "frame 6 does not exist")):
             r = run(story(story_link={**LINK, **lk}))
             self.assertTrue(any(why in x for x in r["problems"]), (lk, r["problems"]))
         self.assertTrue(run(story(story_link={**LINK, "text": "x" * 25, "x": 0.06, "y": 0.84}))["ok"])
+        for lk, why in (({"y": 0.9}, "reply bar"), ({"y": 0.94}, "reply bar"), ({"y": 0.1}, "progress bar"), ({"x": 0.05}, "edge")):
+            r = run(story(story_link={**LINK, **lk}))  # between the limits: a warning only, never a problem
+            self.assertTrue(r["ok"], (lk, r["problems"]))
+            self.assertTrue(any(why in x for x in r["warnings"]), (lk, r["warnings"]))
+        self.assertTrue(run(story(story_link={**LINK, "x": 0.04, "y": 0.08}))["ok"])
         r = run(story(story_link=None))
         self.assertTrue(r["ok"])
         self.assertTrue(any("no link sticker" in x for x in r["warnings"]))
@@ -251,7 +256,7 @@ class SendToBusinessSuite(unittest.TestCase):
 
     def test_problems_block_and_change_nothing(self):
         for kw in ({"when": later(minutes=5)}, {"when": later(days=40)}, {"channels": ["instagram", "linkedin"]},
-                   {"story_link": {**LINK, "url": "http://x.com"}}, {"story_link": {**LINK, "y": 0.95}}, {"media": []}):
+                   {"story_link": {**LINK, "url": "http://x.com"}}, {"story_link": {**LINK, "y": 0.97}}, {"media": []}):
             fresh()
             p = self.new(**kw)
             r = social.send_to_bs({"id": p["id"], "pressed": "user"})
@@ -304,6 +309,12 @@ class SendToBusinessSuite(unittest.TestCase):
         v = social.save({"id": p["id"], "post": {"story_link": {**LINK, "x": 0.31, "y": 0.62, "text": "Go"}}, "by": "you"})
         self.assertEqual((v["story_link"]["x"], v["story_link"]["y"], v["story_link"]["text"]), (0.31, 0.62, "Go"))
         self.assertEqual((v["title"], len(v["media"]), v["format"]), ("Keep me", 2, "story"))
+
+    def test_near_reply_bar_still_sends(self):  # a warning never blocks Send to Business Suite
+        p = self.new(story_link={**LINK, "y": 0.9})
+        r = social.send_to_bs({"id": p["id"], "pressed": "user"})
+        self.assertTrue(r["ok"], r)
+        self.assertTrue(any("reply bar" in x for x in r["warnings"]))
 
     def test_one_channel(self):
         p = self.new()

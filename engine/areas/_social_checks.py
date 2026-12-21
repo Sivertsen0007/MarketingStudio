@@ -43,7 +43,10 @@ STORY_W, STORY_H = 1080, 1920
 STORY_RATIO = STORY_W / STORY_H  # 0.5625
 STORY_VIDEO_SECONDS, STORY_VIDEO_MAX = (3, 60), 100 * 1024 * 1024
 STORY_LINK_TEXT = 25
-STORY_SAFE = {"x": (0.06, 0.94), "y": (0.14, 0.84)}  # the sticker's centre stays clear of the profile bar and reply box
+# The sticker's centre: off the frame, under the progress bar / account row (top 8%) or on the reply bar (bottom 6%) is a
+# problem; between those limits and the comfortable zone it is only a warning (a link near the bottom is normal).
+STORY_SAFE = {"x": (0.04, 0.96), "y": (0.08, 0.94)}
+STORY_COMFORT = {"x": (0.06, 0.94), "y": (0.14, 0.84)}
 STORY_SCHEDULE_MIN, STORY_SCHEDULE_MAX = 20 * 60, 29 * 24 * 3600
 STORY_AGENT_MIN = 60 * 60  # under this, the browser agent may not get to it before Business Suite's 20 minute limit
 
@@ -313,9 +316,18 @@ def story_link_problems(link, n_frames, link_check=None):
         p.append(f"Story link: frame {fr + 1} does not exist (the set has {n_frames} frames)")
     x, y = link.get("x", 0.5), link.get("y", 0.5)
     (x0, x1), (y0, y1) = STORY_SAFE["x"], STORY_SAFE["y"]
+    (cx0, cx1), (cy0, cy1) = STORY_COMFORT["x"], STORY_COMFORT["y"]
     if not (x0 <= x <= x1 and y0 <= y <= y1):
-        p.append(f"Story link: the sticker is outside the safe zone (its centre must be {x0:.0%}-{x1:.0%} across and "
-                 f"{y0:.0%}-{y1:.0%} down; now {x:.0%} across, {y:.0%} down): drag it further in")
+        where = ("under the progress bar and account row" if y < y0 else "on Instagram's reply bar" if y > y1
+                 else "off the side of the frame")
+        p.append(f"Story link: the sticker is {where} (its centre must be {x0:.0%}-{x1:.0%} across and {y0:.0%}-{y1:.0%} "
+                 f"down; now {x:.0%} across, {y:.0%} down): drag it further in")
+    elif y > cy1:
+        w.append("Story link: close to Instagram's reply bar: check it on a phone")
+    elif y < cy0:
+        w.append("Story link: close to the progress bar and account row: check it on a phone")
+    elif not cx0 <= x <= cx1:
+        w.append("Story link: close to the edge of the frame: check it on a phone")
     return p, w
 
 

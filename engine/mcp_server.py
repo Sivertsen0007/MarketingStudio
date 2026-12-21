@@ -209,8 +209,8 @@ AREA_TOOLS = [
                     "(per channel), when (planned time, local), link, media, note. A story set: format 'story', channels instagram "
                     "and / or facebook, frames (1-10, in order: file paths on this Mac or https addresses, jpg/png vertical 1080x1920 "
                     "or mp4/mov 3-60 s), story_link {frame (0-based, default the last frame), url (https), text (optional sticker "
-                    "text, max 25 characters), x, y (the sticker's centre as fractions 0..1 of the frame; keep x 0.06-0.94, y "
-                    "0.14-0.84)}. No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
+                    "text, max 25 characters), x, y (the sticker's centre as fractions 0..1 of the frame; x 0.04-0.96 and y "
+                    "0.08-0.94, off the progress bar and the reply bar; 0.5 = centred)}. No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
      "inputSchema": {"type": "object", "properties": {"change": {"type": "object"}}, "required": ["change"]}},
     {"name": "social_story_queue",
      "description": "Story sets the user sent to Business Suite (waiting, bs_pending), for the browser agent that schedules them in "

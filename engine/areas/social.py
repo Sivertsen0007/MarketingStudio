@@ -217,6 +217,11 @@ def _published(force=False):
         return {"posts": [], "scheduled": [], "errors": [str(ex)], "fetched_at": None}
 
 
+def _story_title(p):
+    n = len(p.get("media") or [])
+    return f"Story set ({n} frame{'s' if n != 1 else ''})" if p.get("format") == "story" else ""
+
+
 def calendar_events(posts, live_rows, live_sched, start, end):
     """Pure: events between start and end (aware datetimes). One event per post and channel.
     -> {"events": [...], "unplanned": [Studio posts with no time]}"""
@@ -227,7 +232,7 @@ def calendar_events(posts, live_rows, live_sched, start, end):
                 studio_ids.add(r["post_id"])
         when = (p.get("move") or {}).get("when") or p.get("when")
         if not when:
-            unplanned.append({"id": p["id"], "title": p.get("title") or (p.get("caption") or "")[:60], "channels": p.get("channels"),
+            unplanned.append({"id": p["id"], "title": p.get("title") or _story_title(p) or (p.get("caption") or "")[:60], "channels": p.get("channels"),
                               "status": store.status(p)})
             continue
         t = store.parse_when(when)
@@ -238,7 +243,8 @@ def calendar_events(posts, live_rows, live_sched, start, end):
             st = r.get("status") or "draft"
             st = "draft" if st in ("cancelled", "deleted") else st
             ev.append({"key": f"{p['id']}:{ch}", "post": p["id"], "channel": ch, "when": store.iso(t), "status": st,
-                       "title": p.get("title") or (store.caption_for(p, ch) or "")[:80], "url": r.get("url", ""),
+                       "title": p.get("title") or _story_title(p) or (store.caption_for(p, ch) or "")[:80], "url": r.get("url", ""),
+                       "format": p.get("format") or "text",
                        "moved": bool(p.get("move")), "orig_when": p.get("when") if p.get("move") else "", "source": "studio"})
     for rows, st in ((live_rows, "published"), (live_sched, "scheduled")):
         for x in rows or []:
@@ -1525,7 +1531,7 @@ def get_feed(q):
     planned = []
     for p in store.posts():
         r = (p.get("results") or {}).get("instagram") or {}
-        if "instagram" not in (p.get("channels") or []) or r.get("status") == "published" or not p.get("media"):
+        if "instagram" not in (p.get("channels") or []) or r.get("status") == "published" or not p.get("media") or is_story(p):
             continue
         m = p["media"][0]
         planned.append({"post": p["id"], "when": p.get("when") or "", "status": r.get("status") or "draft",

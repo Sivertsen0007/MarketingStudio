@@ -202,8 +202,8 @@ def clean_story_link(v):
     if not isinstance(v, dict):
         return None
     url, text = str(v.get("url") or "").strip(), str(v.get("text") or "").strip()
-    if not url and not text:
-        return None
+    if not url and not text and v.get("x") is None and v.get("y") is None:
+        return None  # nothing set (a position alone is kept, so a sticker dragged before the URL is typed stays put)
     fr = v.get("frame")
     try:
         fr = None if fr in (None, "", "last") else max(0, int(fr))

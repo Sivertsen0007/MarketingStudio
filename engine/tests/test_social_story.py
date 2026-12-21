@@ -279,6 +279,32 @@ class SendToBusinessSuite(unittest.TestCase):
         self.assertTrue(r.get("needs_approval"))
         self.assertEqual(store.get(p["id"])["results"], {})
 
+    def test_approve_and_take_back(self):
+        p = self.new()
+        with self.assertRaises(PermissionError):
+            social.approve({"id": p["id"]})
+        v = social.approve({"id": p["id"], "pressed": "user"})
+        self.assertEqual((v["approval"], v["approved_by"], v["status"]), ("approved", "you", "draft"))
+        self.assertFalse(social.approval_needed(store.get(p["id"])))
+        with self.assertRaises(PermissionError):
+            social.unapprove({"id": p["id"]})
+        v = social.unapprove({"id": p["id"], "pressed": "user"})
+        self.assertEqual(v["approval"], "needed")
+        self.assertNotIn("approved_by", v)
+        self.assertTrue(social.send_to_bs({"id": p["id"], "pressed": "user"}).get("needs_approval"))
+        social.approve({"id": p["id"], "pressed": "user"})
+        self.assertTrue(social.send_to_bs({"id": p["id"], "pressed": "user"})["ok"])
+        with self.assertRaises(ValueError):  # waiting for Business Suite: too late to take it back
+            social.unapprove({"id": p["id"], "pressed": "user"})
+        self.assertEqual(store.get(p["id"])["approval"], "approved")
+        self.assert_nothing_sent()
+
+    def test_story_link_saved_alone(self):  # the Stories view saves only story_link (drag, sticker text, URL)
+        p = self.new(title="Keep me")
+        v = social.save({"id": p["id"], "post": {"story_link": {**LINK, "x": 0.31, "y": 0.62, "text": "Go"}}, "by": "you"})
+        self.assertEqual((v["story_link"]["x"], v["story_link"]["y"], v["story_link"]["text"]), (0.31, 0.62, "Go"))
+        self.assertEqual((v["title"], len(v["media"]), v["format"]), ("Keep me", 2, "story"))
+
     def test_one_channel(self):
         p = self.new()
         r = social.send_to_bs({"id": p["id"], "pressed": "user", "channels": ["instagram"]})

@@ -1177,6 +1177,24 @@ def approve(body):
     return _view(store.update(body["id"], upd))
 
 
+def unapprove(body):
+    """Take an approval back (the user's own button): the post needs approving again before it goes out. Not while it is
+    being sent or is already out (scheduled, waiting for Business Suite, published)."""
+    _pressed(body)
+    p = store.get(body["id"])
+    busy = [c for c, r in (p.get("results") or {}).items()
+            if r.get("status") in ("scheduled", "publishing", "published", "bs_pending", "bs_scheduled")]
+    if busy:
+        raise ValueError("this post is already on its way on " + ", ".join(store.CHANNEL_LABEL[c] for c in busy)
+                         + ": cancel it first to take the approval back")
+
+    def upd(x):
+        x["approval"] = "needed"
+        x.pop("approved_by", None)
+        x.pop("approved_at", None)
+    return _view(store.update(body["id"], upd))
+
+
 # ---------- the queue, Studio's scheduler ----------
 
 _sched = {}
@@ -1624,7 +1642,7 @@ def refresh(body):
 POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move": discard_move, "confirm_move": confirm_move,
         "media": media_upload, "settings": save_settings, "post_now": post_now, "schedule": schedule, "cancel": cancel,
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
-        "approve": approve, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
+        "approve": approve, "unapprove": unapprove, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
         "library_save": library_save, "library_remove": library_remove, "autolist_fill": autolist_fill, "report": report,
         "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs,
         "check": lambda b: check(store.get(b["id"]) if b.get("id") and not b.get("post") else {**store.blank(), **store.clean(b.get("post") or {})})}

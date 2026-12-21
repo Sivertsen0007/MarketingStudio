@@ -220,6 +220,11 @@ const CSS = `
 .so-lp .qp{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:11.5px;color:var(--muted)}
 .so-lp .qp .chip{border:0;cursor:pointer;font-weight:600;font-size:11px;height:22px;padding:0 8px;border-radius:var(--r-pill);background:var(--accent-bg);color:var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .so-lp .so-cnt{margin-top:-4px}
+.so-lp .trk{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted)}.so-lp .trk:empty{display:none}
+.so-lp .trk .row1{display:flex;align-items:center;gap:6px;min-width:0}.so-lp .trk .lab{flex:none;font-weight:600}
+.so-lp .trk code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;background:var(--sunken);border-radius:var(--r-xs);padding:2px 6px;color:var(--text2)}
+.so-lp .trk button{flex:none;height:24px;padding:0 8px;font-size:11.5px}
+.so-lp .trk .note{color:var(--ok-text);font-weight:600}.so-lp .trk .off{color:var(--warn);font-weight:600}
 .so-tpbar{display:flex;gap:8px;flex-wrap:wrap}.so-tpbar input[type=search]{flex:1;min-width:180px}
 .so-tplist{max-height:min(60vh,520px);overflow:auto;display:flex;flex-direction:column;gap:2px;min-width:min(620px,80vw)}
 .so-tp{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:56px;padding:6px 8px;border:0;border-radius:var(--r-md);background:transparent;box-shadow:none;text-align:left;font-weight:500}
@@ -265,6 +270,7 @@ const CSS = `
 .so-stpi .nav{display:flex;justify-content:space-between}
 .so-stpi .days{display:flex;gap:6px;flex-wrap:wrap}.so-stpi .days button{height:28px;padding:0 10px;font-size:12px;background:var(--panel);box-shadow:var(--sh-1)}
 .so-stpi .so-lp{margin-top:0;background:var(--panel)}
+.so-stpi .camp{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}.so-stpi .camp input{width:100%;margin-top:3px}
 .so-ph.selv{--w:210px;margin:0 auto}
 @media (max-width:1100px){.so-stw{grid-template-columns:minmax(0,1fr)}.so-stp{position:static;max-height:none}}
 .so-frames{display:flex;gap:12px;align-items:flex-start}
@@ -600,6 +606,7 @@ function drawEditor(){
     <div class="so-row"><label>Post type</label><div class="so-seg" id="soFmt"><button data-f="post" class="${story ? "" : "on"}" ${dis}>Post</button><button data-f="story" class="${story ? "on" : ""}" ${dis} title="1-10 vertical frames with a link sticker, scheduled through Meta Business Suite">Story</button></div></div>
     ${res.length ? `<div class="so-res">${res.map(([c, r]) => `<div class="${r.error ? "so-prob" : "so-okk"}"><b>${esc(CH[c])}</b>: ${esc(stWord(r.status))}${r.scheduled_for && r.status === "scheduled" ? " for " + esc(fmtDate(r.scheduled_for)) + (r.via === "vps" ? " (VPS job)" : r.via === "local" ? " (Studio on this Mac)" : " (Meta)") : ""}${r.scheduled_for && BSW[r.status] ? " for " + esc(bothTimes(r.scheduled_for)) : ""}${r.note ? " · " + esc(r.note) : ""}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}${r.error ? " · " + esc(r.error) : ""}${r.warning ? " · " + esc(r.warning) : ""}${r.status === "missed" ? " · use Post now if you still want it" : ""}${r.status === "needs_checking" ? ` <button data-checkagain="${esc(c)}">Check again</button>` : ""}</div>`).join("")}</div>` : ""}
     <div class="so-row"><label>Name in Studio (not posted)</label><input type="text" id="so_title" value="${esc(p.title)}" ${dis}></div>
+    ${story ? `<div class="so-row"><label>Campaign for the tracked links (utm_campaign; empty = ${esc((p.story_tracking || {}).campaign || "the set's name")})</label><input type="text" id="so_campaign" value="${esc(p.campaign || "")}" ${dis}></div>` : ""}
     <div class="so-row"><label>Channels</label><div class="so-ticks">${CHS.filter(c => !story || c !== "linkedin" || p.channels.includes(c)).map(c => { const off = c === "linkedin" && !li && !p.channels.includes(c);
       return `<label ${off ? `title="LinkedIn is not connected: see SoMe settings"` : ""}><input type="checkbox" data-chan="${c}" ${p.channels.includes(c) ? "checked" : ""} ${dis || (off ? "disabled" : "")}> ${CH[c]}${c === "linkedin" && !li ? ` <span class="chip">not connected</span>` : ""}</label>` }).join("")}</div></div>
     <div class="so-row"><label>${story ? "Planned date and time, 20 minutes to 29 days ahead" : "Date and time"} (posting time zone: ${esc(ptz())})</label><input type="datetime-local" id="so_when" value="${esc(whenVal)}" ${dis}>
@@ -721,6 +728,7 @@ function linkPanelHTML(p, i, ro){
   return `<div class="so-lp"><div class="hd"><b>Link on frame ${i + 1}</b>${ro ? "" : `<button class="link danger" data-lprm aria-label="Remove the link from frame ${i + 1}">Remove link</button>`}</div>
     <label>Link URL<span class="row"><input type="text" data-lpurl value="${esc(l.url || "")}" placeholder="https://..." aria-label="Link URL for frame ${i + 1}" ${dis}>${ro ? "" : `<button data-lptrip>Link to a trip</button>`}</span></label>
     ${others.length && !ro ? `<div class="qp"><span>Used in this set:</span>${others.map(u => `<button class="chip" data-lpuse="${esc(u)}" title="${esc(u)}">${esc(shortUrl(u))}</button>`).join("")}</div>` : ""}
+    <div class="trk" data-lptrk aria-live="polite"></div>
     <label>Sticker text (up to 25; empty = the link's domain)<input type="text" data-lptext maxlength="25" value="${esc(l.text || "")}" placeholder="See this trip" aria-label="Sticker text for frame ${i + 1}" ${dis}></label>
     <div class="so-cnt ${n > 25 ? "over" : ""}" data-lpcnt>${n}/25</div></div>`;
 }
@@ -728,13 +736,30 @@ function linkPanelHTML(p, i, ro){
 // get() -> the post as it is now (a save can replace the object while the panel is open)
 function wireLinkPanel(el, get, i, onChange){
   const q = x => el.querySelector(x);
+  trackInto(q("[data-lptrk]"), get, () => (linkAt(get(), i) || {}).url, i);
+  const trk = () => trackInto(q("[data-lptrk]"), get, () => (linkAt(get(), i) || {}).url, i);
   if (q("[data-lpadd]")) q("[data-lpadd]").onclick = () => { setLink(get(), i, {}); onChange("set"); const u = el.querySelector("[data-lpurl]"); if (u) u.focus() };
   if (q("[data-lprm]")) q("[data-lprm]").onclick = () => { dropLink(get(), i); onChange("set") };
-  if (q("[data-lpurl]")) q("[data-lpurl]").oninput = e => { setLink(get(), i, {url: e.target.value.trim()}); onChange("type") };
+  if (q("[data-lpurl]")) q("[data-lpurl]").oninput = e => { setLink(get(), i, {url: e.target.value.trim()}); onChange("type"); trk() };
   if (q("[data-lptext]")) q("[data-lptext]").oninput = e => { setLink(get(), i, {text: e.target.value}); const c = q("[data-lpcnt]"), n = [...e.target.value].length; c.textContent = n + "/25"; c.classList.toggle("over", n > 25); onChange("type") };
   el.querySelectorAll("[data-lpuse]").forEach(b => b.onclick = () => { setLink(get(), i, {url: b.dataset.lpuse}); onChange("set") });
   if (q("[data-lptrip]")) q("[data-lptrip]").onclick = () => tripPicker(t => { const cur = linkAt(get(), i) || {};
     setLink(get(), i, {url: t.url, ...(cur.text ? {} : {text: "See this trip"})}); onChange("set") });
+}
+// ---- tracked links: the engine adds the UTMs (story_track); the URL you typed stays clean ----
+const trackFields = p => ({title: p.title || "", channels: p.channels || [], campaign: p.campaign || "", utm: p.utm !== false, format: "story"});
+function trackInto(box, get, url, frame){
+  if (!box) return;
+  clearTimeout(box._t);
+  box._t = setTimeout(async () => {
+    const u = url(); if (!u){ box.innerHTML = ""; return }
+    let r; try { r = await sapi("story_track", {...trackFields(get()), url: u, frame}) } catch(e) { box.innerHTML = ""; return }
+    if (!r.on){ box.innerHTML = `<div class="off">Tracking is off: no UTMs are added (SoMe settings &gt; Trackable links, or this set's Trackable link).</div>`; return }
+    box.innerHTML = Object.entries(r.urls).map(([c, x]) => `<div class="row1"><span class="lab">Tracked link${Object.keys(r.urls).length > 1 ? ", " + esc(CH[c]) : ""}:</span>
+        <code title="${esc(x)}">${esc(x)}</code><button class="ghost" data-copy="${esc(x)}" aria-label="Copy the tracked link${Object.keys(r.urls).length > 1 ? " for " + esc(CH[c]) : ""}">Copy</button></div>`).join("")
+      + `<div class="note">UTM added automatically (campaign ${esc(r.campaign)}).</div>`;
+    box.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Tracked link copied") } catch(e) { toast("Could not copy: select the link and copy it") } });
+  }, 250);
 }
 // ---- "Link to a trip": the trip feed (Setup > Advanced), kept by the engine; Refresh reads it again ----
 const money = (v, cur) => v == null ? "" : new Intl.NumberFormat("en-GB", {style: "currency", currency: cur || "USD", maximumFractionDigits: 0}).format(v);
@@ -886,7 +911,7 @@ function checksHTML(c){
 function collect(){
   const p = SO.post, side = byId("soSide"); if (!p || !side) return;
   const v = id => { const e = side.querySelector("#" + id); return e ? e.value : null };
-  for (const k of ["title", "hashtags", "link", "first_comment", "alt_text", "location"]){ const x = v("so_" + k); if (x !== null) p[k] = x }
+  for (const k of ["title", "hashtags", "link", "first_comment", "alt_text", "location", "campaign"]){ const x = v("so_" + k); if (x !== null) p[k] = x }
   const w = v("so_when"); if (w !== null){ const d = w ? fromZone(w, ptz()) : null; p.when = d ? d.toISOString() : "" }
   const cap = v("so_caption"); if (cap !== null){ if (SO.tab === "all") p.caption = cap; else { p.captions = p.captions || {}; if (cap) p.captions[SO.tab] = cap; else delete p.captions[SO.tab] } }
   const chans = [...side.querySelectorAll("[data-chan]")]; if (chans.length) p.channels = chans.filter(c => c.checked).map(c => c.dataset.chan);
@@ -1105,8 +1130,9 @@ async function settingsDialog(){
       ${CHS.map(c => `<div class="so-row"><label>${CH[c]}</label><input type="text" data-slots="${c}" value="${esc(((st.slots || {})[c] || []).join(", "))}" style="width:100%"></div>`).join("")}</div>
     <div class="set-sec"><h3>Trackable links</h3>
       ${["facebook", "linkedin"].map(c => `<label style="display:flex;gap:6px"><input type="checkbox" data-utm="${c}" ${(st.utm || {})[c] ? "checked" : ""}> Add UTMs to ${CH[c]} links</label>`).join("")}
+      <label style="display:flex;gap:6px"><input type="checkbox" data-utm="story" ${(st.utm || {}).story !== false ? "checked" : ""}> Add UTMs to story link stickers (Instagram and Facebook stories)</label>
       <div class="so-row" style="margin-top:6px"><label>utm_campaign when a post has no name</label><input type="text" id="soCamp" value="${esc(st.utm_campaign || "")}"></div>
-      <p class="hint">utm_source = the channel, utm_medium = social, utm_campaign = the post's name. Links that already have UTMs are left alone. Instagram has no clickable links.</p></div>
+      <p class="hint">utm_source = the channel, utm_medium = social, utm_campaign = the post's name. Links that already have UTMs are left alone. Instagram has no clickable links in posts.<br>Story link stickers: utm_source = the channel, utm_medium = story, utm_campaign = the set's campaign (else this setting, else the set's name), utm_content = the set and frame, utm_source_platform = marketing-studio, utm_creative_format = story-link-sticker. A UTM already on the link is kept as it is. The link you type stays clean; the UTMs are added when it goes out.</p></div>
     <div class="set-sec"><h3>LinkedIn</h3><p>${s.linkedin_connected ? "Connected." : "Not connected."}</p>
       <p class="hint"><b>Connect LinkedIn:</b> 1. Confirm the Master Liveaboards company page and who its admins are. 2. Create a LinkedIn developer app and apply for the Community Management API (LinkedIn approves it, this can take weeks). 3. A page admin signs in once to give the app w_organization_social. 4. Add the token and the page URN in Setup > LinkedIn (Access token, Organisation URN). Studio never shows the token.</p>
       <button id="soLiTest">Test connection</button> <span id="soLiOut" class="hint"></span></div>`, [["Close", () => dlg.close()], ["Save", saveSet, "primary"]]);
@@ -1261,7 +1287,8 @@ function drawSel(checksOnly){
   box.innerHTML = `<div class="so-stpi"><div class="hd"><div><b>${esc(p.title || "Story set")}</b><span class="hint" style="margin:0">Frame ${i + 1} of ${n} · ${esc(bothTimes(p.when))}</span></div>
       <button class="ghost close" data-selx aria-label="Close the selected post">Close</button></div>
     <div class="nav"><button class="ghost" data-selp ${i ? "" : "disabled"} aria-label="Previous frame">‹ Frame ${i}</button><button class="ghost" data-seln ${i < n - 1 ? "" : "disabled"} aria-label="Next frame">Frame ${i + 2} ›</button></div>
-    <div data-lpbox></div><div data-selchk>${checks}</div><div data-phbox></div></div>`;
+    <div data-lpbox></div><div data-selchk>${checks}</div><div data-phbox></div>
+    <label class="camp">Campaign for this set (utm_campaign)<input type="text" data-selcamp value="${esc(p.campaign || "")}" placeholder="${esc((p.story_tracking || {}).campaign || "")}" ${ro ? "disabled" : ""}></label></div>`;
   const phone = () => mountPhone(box.querySelector("[data-phbox]"), `sel:${p.id}:${i}`, {get: () => sget(sel.id), edit: !ro, single: i, pane: true,
     onMove: (fi, x, y) => { setLink(sget(sel.id), fi, {x, y}); phone(); other(fi); saveCard(sel.id, after) }});
   const other = fi => { const m = (SO.stMount || {})[sel.id]; if (m){ m.phone(fi); m.line(fi) } };
@@ -1269,6 +1296,9 @@ function drawSel(checksOnly){
   const panel = () => { const b = box.querySelector("[data-lpbox]"), cur = sget(sel.id); b.innerHTML = linkPanelHTML(cur, i, stLocked(cur));
     wireLinkPanel(b, () => sget(sel.id), i, kind => { phone(); other(i); if (kind === "set") panel(); saveCard(sel.id, after) }) };
   phone(); panel();
+  const camp = box.querySelector("[data-selcamp]");
+  if (camp) camp.oninput = e => { sget(sel.id).campaign = e.target.value; const t = box.querySelector("[data-lptrk]");
+    trackInto(t, () => sget(sel.id), () => (linkAt(sget(sel.id), i) || {}).url, i); saveCard(sel.id, after) };
   box.querySelector("[data-selx]").onclick = () => { SO.sel = null; document.querySelectorAll(".so-fc.sel").forEach(x => x.classList.remove("sel")); drawSel() };
   box.querySelector("[data-selp]").onclick = () => select(sel.id, i - 1);
   box.querySelector("[data-seln]").onclick = () => select(sel.id, i + 1);
@@ -1289,6 +1319,7 @@ function sameLinkDialog(ids, scope, st){
   showDialog("Same link on all posts", `<p>One link on every frame of ${esc(scope)}: <b>${frames} post${frames === 1 ? "" : "s"}</b> in ${open.length} set${open.length === 1 ? "" : "s"}.${sets.length > open.length ? ` ${sets.length - open.length} set(s) with Business Suite are left as they are.` : ""}</p>
     <div class="so-lp"><label>Link URL<span class="row"><input type="text" id="soSlU" value="${esc(st.url)}" placeholder="https://..."><button id="soSlTrip">Link to a trip</button></span></label>
       ${used.length ? `<div class="qp"><span>Used here:</span>${used.map(u => `<button class="chip" data-slu="${esc(u)}" title="${esc(u)}">${esc(shortUrl(u))}</button>`).join("")}</div>` : ""}
+      <div class="trk" id="soSlTrk" aria-live="polite"></div>
       <label>Sticker text (up to 25; empty = the link's domain)<input type="text" id="soSlT" maxlength="25" value="${esc(st.text)}" placeholder="See this trip"></label>
       <fieldset class="so-slpos"><legend>Position on every frame</legend>
         <label><input type="radio" name="soSlP" value="bottom" ${st.pos === "bottom" ? "checked" : ""}> Centre bottom</label>
@@ -1299,7 +1330,11 @@ function sameLinkDialog(ids, scope, st){
     const r = document.querySelector("[name=soSlP]:checked"), sel = document.getElementById("soSlS");
     st.pos = !r ? "bottom" : r.value === "same" && sel ? "same:" + sel.value : r.value };
   document.getElementById("soSlTrip").onclick = () => { read(); tripPicker(t => { st.url = t.url; if (!st.text) st.text = "See this trip"; sameLinkDialog(ids, scope, st) }) };
-  document.querySelectorAll("[data-slu]").forEach(b => b.onclick = () => { document.getElementById("soSlU").value = b.dataset.slu });
+  const prev = () => { const p0 = open[0] || sets[0]; if (!p0) return; const t = document.getElementById("soSlTrk");
+    trackInto(t, () => p0, () => document.getElementById("soSlU").value.trim(), 0);
+    if (t && !t._lab){ t._lab = 1; t.insertAdjacentHTML("beforebegin", `<span class="hint" style="margin:0">Example for frame 1 of ${esc(p0.title || "the first set")}; each post gets its own utm_content and utm_source.</span>`) } };
+  document.getElementById("soSlU").oninput = prev; prev();
+  document.querySelectorAll("[data-slu]").forEach(b => b.onclick = () => { document.getElementById("soSlU").value = b.dataset.slu; prev() });
   const sel = document.getElementById("soSlS"); if (sel) sel.onchange = () => { const r = document.querySelector("[name=soSlP][value=same]"); if (r) r.checked = true };
   async function apply(){
     read();
@@ -1323,7 +1358,7 @@ function saveCard(id, then){
   SO.cardT = SO.cardT || {}; clearTimeout(SO.cardT[id]);
   SO.cardT[id] = setTimeout(async () => {
     const p = sget(id); if (!p) return;
-    try { const keep = p.story_links; const r = await sapi("save", {id, post: {story_links: keep}, by: "you"}); putPost({...r, story_links: keep}); then() }
+    try { const keep = p.story_links, camp = p.campaign || ""; const r = await sapi("save", {id, post: {story_links: keep, campaign: camp}, by: "you"}); putPost({...r, story_links: keep, campaign: r.campaign}); then() }
     catch(e) { toast(e.message) }
   }, 600);
 }

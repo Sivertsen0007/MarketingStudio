@@ -11,8 +11,9 @@ stop and report `bs_failed` with what you saw rather than guessing.
 
 1. `social_story_queue` (MCP): the story sets waiting for Business Suite (status `bs_pending`). Each has `id`, `title`,
    `channels` (instagram and / or facebook), `planned` (ISO with offset), `time_zone` and `planned_local` (the wall time in
-   that zone), `frames` (absolute file paths on this Mac, in order) and `story_link` (`frame` 0-based, `frame_number`
-   1-based, `url`, `text`, `x`, `y` as fractions of the frame, and `pixel` = the centre on 1080x1920).
+   that zone), `frames` (absolute file paths on this Mac, in order; each with its `link` or null) and `story_links`: one
+   entry per frame that has a link (`frame` 0-based, `frame_number` 1-based, `url`, `text`, `x`, `y` as fractions of
+   the frame, and `pixel` = the centre on 1080x1920). A set can have links on several frames, or on none.
 2. Fill Business Suite's story composer as below, schedule it, verify it.
 3. `social_story_mark` (MCP): `{id, channel: "all" (or one channel), status: "bs_scheduled", note, screenshot}` once it is
    verified, or `status: "bs_failed"` with what went wrong in `note`. Only waiting sets can be marked.
@@ -38,14 +39,14 @@ Never post a story straight away, never touch other scheduled content, and never
 - Each frame row has **Edit**, **Add link** and **Remove**.
 - **Add link** is Facebook's swipe-up link only (disabled when only Instagram is selected). Do not use it for the Instagram
   link sticker.
-- The Instagram link sticker: open **Edit** on the frame given by `story_link.frame_number` (by default the last frame) ->
-  **More stickers** -> **Link** (the first item). The dialog has **Link** (the URL) and **Custom sticker text** (optional,
-  25 characters). Fill both from `story_link`, then **Apply**.
-- Only one link sticker per frame.
+- The Instagram link sticker, for **each entry in `story_links`**: open **Edit** on the frame `frame_number` -> **More
+  stickers** -> **Link** (the first item). The dialog has **Link** (the URL) and **Custom sticker text** (optional, 25
+  characters). Fill both from that entry, then **Apply**, place it (below), and go on to the next frame with a link.
+- Each frame takes one link sticker (each frame is its own story). Frames without an entry get no sticker.
 
 ## Placement
 
-- The sticker appears in the middle of the editor. Drag it to the target: `story_link.x` across and `story_link.y` down the
+- The sticker appears in the middle of the editor. Drag it to the target: that entry's `x` across and `y` down the
   frame (`pixel` gives the same point on 1080x1920).
 - `x` 0.5 means centred horizontally: keep the sticker exactly in the middle (equal space left and right). A `y` near the
   bottom (up to 0.94) is allowed and common; it sits just above Instagram's reply bar.

@@ -290,44 +290,42 @@ def story_frame_problems(facts):
 
 
 def story_link_problems(link, n_frames, link_check=None):
-    """The link sticker {frame, url, text, x, y} (or None). -> (problems, warnings)."""
+    """One link sticker {frame, url, text, x, y}. -> (problems, warnings), each starting "Story link (frame N)"."""
     p, w = [], []
-    if not link or not (link.get("url") or link.get("text")):
-        w.append("Story: no link sticker. Add a URL if the story should link somewhere")
-        return p, w
+    fr = link.get("frame")
+    lab = f"Story link (frame {fr + 1})" if fr is not None else "Story link (last frame)"
     url = (link.get("url") or "").strip()
     if not url:
-        p.append("Story link: add the URL (or clear the sticker text)")
+        p.append(f"{lab}: add the URL, or remove the link")
     elif not url.startswith("https://") or not URL.fullmatch(url):
-        p.append(f"Story link: {url} must be a full https:// address")
+        p.append(f"{lab}: {url} must be a full https:// address")
     elif link_check:
         err = link_check(url)
         if err:
-            p.append(err)
+            p.append(f"{lab}: {err}")
     text = link.get("text") or ""
     if len(text) > STORY_LINK_TEXT:
-        p.append(f"Story link: sticker text is {len(text)} characters, the limit is {STORY_LINK_TEXT}")
+        p.append(f"{lab}: sticker text is {len(text)} characters, the limit is {STORY_LINK_TEXT}")
     if text:
-        a, b = copy_problems("Story link sticker text", text)
+        a, b = copy_problems(f"{lab} sticker text", text)
         p += a
         w += b
-    fr = link.get("frame")
     if fr is not None and n_frames and not 0 <= fr < n_frames:
-        p.append(f"Story link: frame {fr + 1} does not exist (the set has {n_frames} frames)")
+        p.append(f"{lab}: frame {fr + 1} does not exist (the set has {n_frames} frames)")
     x, y = link.get("x", 0.5), link.get("y", 0.5)
     (x0, x1), (y0, y1) = STORY_SAFE["x"], STORY_SAFE["y"]
     (cx0, cx1), (cy0, cy1) = STORY_COMFORT["x"], STORY_COMFORT["y"]
     if not (x0 <= x <= x1 and y0 <= y <= y1):
         where = ("under the progress bar and account row" if y < y0 else "on Instagram's reply bar" if y > y1
                  else "off the side of the frame")
-        p.append(f"Story link: the sticker is {where} (its centre must be {x0:.0%}-{x1:.0%} across and {y0:.0%}-{y1:.0%} "
+        p.append(f"{lab}: the sticker is {where} (its centre must be {x0:.0%}-{x1:.0%} across and {y0:.0%}-{y1:.0%} "
                  f"down; now {x:.0%} across, {y:.0%} down): drag it further in")
     elif y > cy1:
-        w.append("Story link: close to Instagram's reply bar: check it on a phone")
+        w.append(f"{lab}: close to Instagram's reply bar: check it on a phone")
     elif y < cy0:
-        w.append("Story link: close to the progress bar and account row: check it on a phone")
+        w.append(f"{lab}: close to the progress bar and account row: check it on a phone")
     elif not cx0 <= x <= cx1:
-        w.append("Story link: close to the edge of the frame: check it on a phone")
+        w.append(f"{lab}: close to the edge of the frame: check it on a phone")
     return p, w
 
 
@@ -372,9 +370,18 @@ def check_story(post, facts=None, link_check=None, when_check=True, now=None):
         warnings += b
     elif not STORY_FRAMES[0] <= n <= STORY_FRAMES[1]:
         problems.append(f"Story: a story set takes {STORY_FRAMES[0]} to {STORY_FRAMES[1]} frames (now {n})")
-    a, b = story_link_problems(post.get("story_link"), n, link_check)
-    problems += a
-    warnings += b
+    links = post.get("story_links")
+    if links is None and post.get("story_link"):  # an old single link not read through the store yet
+        links = [post["story_link"]]
+    links = [lk for lk in links or [] if lk]
+    if not any(lk.get("url") or lk.get("text") for lk in links):
+        warnings.append("Story: no link sticker on any frame. Add a link if the story should link somewhere")
+    for lk in links:
+        if not (lk.get("url") or lk.get("text")) and lk.get("x") is None:
+            continue
+        a, b = story_link_problems(lk, n, link_check)
+        problems += a
+        warnings += b
     if when_check:
         when = _when(post.get("when"))
         now = now or _dt.datetime.now(_dt.timezone.utc).astimezone()

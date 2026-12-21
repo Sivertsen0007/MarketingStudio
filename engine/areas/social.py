@@ -378,7 +378,7 @@ def list_drafts():
         row = {"id": p["id"], "title": p.get("title"), "format": p.get("format") or "text", "channels": p.get("channels"),
                "when": p.get("when"), "status": store.status(p), "problems": check(p, links=False)["problems"]}
         if is_story(p):
-            row.update(frames=len(p.get("media") or []), story_link=p.get("story_link"))
+            row.update(frames=len(p.get("media") or []), story_links=p.get("story_links") or [])
         else:
             row.update(caption=p.get("caption"), captions=p.get("captions"))
         out.append(row)
@@ -967,17 +967,16 @@ def story_queue():
             except (ValueError, KeyError, OSError) as ex:
                 frames.append({"index": i, "path": "", "kind": m.get("kind", "image"), "error": f"not found on this Mac: {ex}"})
         when = store.parse_when((res.get(chs[0]) or {}).get("scheduled_for") or p.get("when"))
-        lk = p.get("story_link")
-        link = None
-        if lk and lk.get("url"):
-            fr = store.link_frame(p)
-            link = {"frame": fr, "frame_number": (fr + 1) if fr is not None else None, "url": lk["url"], "text": lk.get("text") or "",
-                    "x": lk["x"], "y": lk["y"], "pixel": {"x": round(lk["x"] * STORY_W), "y": round(lk["y"] * STORY_H),
-                                                          "frame_size": f"{STORY_W}x{STORY_H}"}}
+        links = [{"frame": lk["frame"], "frame_number": lk["frame"] + 1, "url": lk["url"], "text": lk.get("text") or "",
+                  "x": lk["x"], "y": lk["y"], "pixel": {"x": round(lk["x"] * STORY_W), "y": round(lk["y"] * STORY_H),
+                                                        "frame_size": f"{STORY_W}x{STORY_H}"}}
+                 for lk in p.get("story_links") or [] if lk.get("url") and lk.get("frame") is not None]
+        for fr in frames:
+            fr["link"] = next((x for x in links if x["frame"] == fr["index"]), None)
         out.append({"id": p["id"], "title": p.get("title") or "", "channels": chs,
                     "planned": store.iso(when) if when else "", "time_zone": tz,
                     "planned_local": f"{when.astimezone(store.posting_tz()):%Y-%m-%d %H:%M}" if when else "",
-                    "frames": frames, "story_link": link})
+                    "frames": frames, "story_links": links})
     out.sort(key=lambda x: x["planned"] or "9999")
     return {"stories": out, "playbook": "docs/business-suite-stories.md in the Marketing Studio repository",
             "note": "Fill Meta Business Suite's story composer by hand in the browser, then call social_story_mark. "

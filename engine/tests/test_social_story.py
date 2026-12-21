@@ -62,8 +62,11 @@ def later(**kw):
 
 
 def story(**kw):
+    if "story_link" in kw:  # one link, as most tests need
+        lk = kw.pop("story_link")
+        kw["story_links"] = [lk] if lk else []
     return {**store.blank(), "format": "story", "channels": ["instagram", "facebook"], "when": later(hours=3),
-            "media": [{"media_id": "f1", "kind": "image"}, {"media_id": "f2", "kind": "image"}], "story_link": dict(LINK), **kw}
+            "media": [{"media_id": "f1", "kind": "image"}, {"media_id": "f2", "kind": "image"}], "story_links": [dict(LINK)], **kw}
 
 
 def run(p, facts=None, now=None):
@@ -75,35 +78,54 @@ class StoreClean(unittest.TestCase):
         fresh()
 
     def test_story_link_cleaned(self):
-        c = store.clean({"format": "story", "story_link": {"frame": "last", "url": " https://x.com/a ", "text": " Hi ", "x": 1.7, "y": "-2"}})
-        self.assertEqual(c["format"], "story")
-        self.assertEqual(c["story_link"], {"frame": None, "url": "https://x.com/a", "text": "Hi", "x": 1.0, "y": 0.0})
-        self.assertEqual(store.clean({"story_link": {"frame": "2", "url": "https://x.com", "x": "bad"}})["story_link"],
-                         {"frame": 2, "url": "https://x.com", "text": "", "x": 0.5, "y": 0.5})
-        self.assertIsNone(store.clean({"story_link": {"url": "", "text": ""}})["story_link"])
-        self.assertIsNone(store.clean({"story_link": "nonsense"})["story_link"])
-        kept = store.clean({"story_link": {"x": 0.3, "y": 0.6}})["story_link"]  # a position alone (dragged before typing the URL)
-        self.assertEqual((kept["x"], kept["y"], kept["url"]), (0.3, 0.6, ""))
-        long = store.clean({"story_link": {"url": "https://x.com", "text": "a" * 40}})["story_link"]
+        one = lambda v: store.clean({"story_link": v})["story_links"]  # noqa: E731 - the old single link still works
+        self.assertEqual(one({"frame": "last", "url": " https://x.com/a ", "text": " Hi ", "x": 1.7, "y": "-2"}),
+                         [{"frame": None, "media_id": "", "url": "https://x.com/a", "text": "Hi", "x": 1.0, "y": 0.0}])
+        self.assertEqual(one({"frame": "2", "url": "https://x.com", "x": "bad"})[0]["x"], 0.5)
+        self.assertEqual(one({"url": "", "text": ""}), [])
+        self.assertEqual(one("nonsense"), [])
+        long = one({"url": "https://x.com", "text": "a" * 40})[0]
         self.assertEqual(len(long["text"]), 40)  # kept as typed: the check says it is too long
+        links = store.clean({"story_links": [{"frame": 2, "url": "https://a"}, {"frame": 0, "url": "https://b"},
+                                             {"frame": 2, "url": "https://c"}, "junk", {"url": ""}]})["story_links"]
+        self.assertEqual([(x["frame"], x["url"]) for x in links], [(0, "https://b"), (2, "https://c")])  # one per frame
+        both = store.clean({"story_link": {"url": "https://old"}, "story_links": [{"frame": 0, "url": "https://new"}]})
+        self.assertEqual([x["url"] for x in both["story_links"]], ["https://new"])
 
     def test_formats_and_blank(self):
-        self.assertIsNone(store.blank()["story_link"])
+        self.assertEqual(store.blank()["story_links"], [])
         self.assertEqual(store.clean({"format": "bogus"})["format"], "text")
         for f in ("text", "image", "carousel", "video", "reel", "story"):
             self.assertEqual(store.clean({"format": f})["format"], f)
-        # existing posts: media without format still infer it, no story_link appears
-        c = store.clean({"media": [{"media_id": "a"}, {"media_id": "b"}]})
+        c = store.clean({"media": [{"media_id": "a"}, {"media_id": "b"}]})  # existing posts: format still inferred
         self.assertEqual(c["format"], "carousel")
-        self.assertNotIn("story_link", c)
+        self.assertNotIn("story_links", c)
 
-    def test_save_story_and_link_frame(self):
-        p = store.save({"format": "story", "channels": ["instagram"], "media": [{"media_id": "a"}, {"media_id": "b"}, {"media_id": "c"}],
-                        "story_link": {"url": "https://x.com"}})
-        self.assertEqual(store.link_frame(p), 2)  # default: the last frame
-        p = store.save({"id": p["id"], "story_link": {"url": "https://x.com", "frame": 0}})
-        self.assertEqual(store.link_frame(p), 0)
-        self.assertEqual(store.status(p), "draft")
+    def test_migrate_old_story_link_on_read(self):
+        import draftstore
+        p = store.save({"format": "story", "channels": ["instagram"], "media": [{"media_id": "a"}, {"media_id": "b"}, {"media_id": "c"}]})
+        with draftstore.doc("social", store.data_dir(), default={"posts": []}) as d:  # as an older Studio wrote it
+            raw = next(x for x in d["posts"] if x["id"] == p["id"])
+            raw.pop("story_links", None)
+            raw["story_link"] = {"frame": None, "url": "https://x.com", "text": "Go", "x": 0.5, "y": 0.8}
+        got = store.get(p["id"])
+        self.assertNotIn("story_link", got)
+        self.assertEqual([(x["frame"], x["media_id"], x["url"]) for x in got["story_links"]], [(2, "c", "https://x.com")])
+        saved = store.save({"id": p["id"], "title": "touched"})  # written back in the new shape
+        self.assertEqual(saved["story_links"][0]["frame"], 2)
+        self.assertNotIn("story_link", saved)
+
+    def test_links_follow_their_frames(self):
+        p = store.save({"format": "story", "channels": ["instagram"], "media": [{"media_id": m} for m in "abcd"],
+                        "story_links": [{"frame": 1, "url": "https://b"}, {"frame": 3, "url": "https://d"}]})
+        self.assertEqual([(x["frame"], x["media_id"]) for x in p["story_links"]], [(1, "b"), (3, "d")])
+        p = store.save({"id": p["id"], "media": [{"media_id": m} for m in "dacb"]})  # frames moved
+        self.assertEqual([(x["frame"], x["url"]) for x in p["story_links"]], [(0, "https://d"), (3, "https://b")])
+        p = store.save({"id": p["id"], "media": [{"media_id": m} for m in "dac"]})  # frame b removed: its link goes too
+        self.assertEqual([(x["frame"], x["url"]) for x in p["story_links"]], [(0, "https://d")])
+        p = store.save({"id": p["id"], "story_links": p["story_links"] + [{"frame": 2, "url": "https://c"}]})  # add one
+        self.assertEqual([(x["frame"], x["media_id"]) for x in p["story_links"]], [(0, "d"), (2, "c")])
+        self.assertEqual(sorted(store.links_by_frame(p)), [0, 2])
 
     def test_status_with_business_suite_states(self):
         p = story()
@@ -171,7 +193,24 @@ class StoryChecks(unittest.TestCase):
         import re
         with mock.patch.object(checks, "_rules", return_value=[("block", re.compile("guarantee", re.I), "no promises")]):
             r = run(story(story_link={**LINK, "text": "Guaranteed mantas"}))  # copy rules apply to the sticker text too
-        self.assertIn("Story link sticker text: no promises", r["problems"])
+        self.assertIn("Story link (last frame) sticker text: no promises", r["problems"])
+
+    def test_checks_per_link(self):
+        three = [{"media_id": str(i)} for i in range(3)]
+        good = {"url": "https://www.masterliveaboards.com/a/", "text": "See this trip", "x": 0.5, "y": 0.85}
+        r = run(story(media=three, story_links=[{**good, "frame": 0}, {**good, "frame": 2, "url": "http://bad"}]))
+        self.assertEqual([x for x in r["problems"] if "Story link" in x], ["Story link (frame 3): http://bad must be a full https:// address"])
+        self.assertFalse(any("no link sticker" in x for x in r["warnings"]))  # a frame has a link: no warning
+        r = run(story(media=three, story_links=[{**good, "frame": 1, "url": ""}]))  # added, URL not filled in yet
+        self.assertIn("Story link (frame 2): add the URL, or remove the link", r["problems"])
+        r = run(story(media=three, story_links=[{**good, "frame": 0, "y": 0.97}, {**good, "frame": 1, "x": 0.02}]))
+        self.assertTrue(any(x.startswith("Story link (frame 1)") and "reply bar" in x for x in r["problems"]))
+        self.assertTrue(any(x.startswith("Story link (frame 2)") and "off the side" in x for x in r["problems"]))
+        import re
+        with mock.patch.object(checks, "_rules", return_value=[("block", re.compile("guarantee", re.I), "no promises")]):
+            r = run(story(media=three, story_links=[{**good, "frame": 0}, {**good, "frame": 1, "text": "Guaranteed"}]))
+        self.assertEqual([x for x in r["problems"] if "no promises" in x], ["Story link (frame 2) sticker text: no promises"])
+        self.assertTrue(any("no link sticker" in x for x in run(story(media=three, story_links=[]))["warnings"]))
 
     def test_schedule_window(self):
         now = store.now()
@@ -307,7 +346,8 @@ class SendToBusinessSuite(unittest.TestCase):
     def test_story_link_saved_alone(self):  # the Stories view saves only story_link (drag, sticker text, URL)
         p = self.new(title="Keep me")
         v = social.save({"id": p["id"], "post": {"story_link": {**LINK, "x": 0.31, "y": 0.62, "text": "Go"}}, "by": "you"})
-        self.assertEqual((v["story_link"]["x"], v["story_link"]["y"], v["story_link"]["text"]), (0.31, 0.62, "Go"))
+        lk = v["story_links"][0]
+        self.assertEqual((lk["x"], lk["y"], lk["text"], lk["frame"]), (0.31, 0.62, "Go", 1))
         self.assertEqual((v["title"], len(v["media"]), v["format"]), ("Keep me", 2, "story"))
 
     def test_near_reply_bar_still_sends(self):  # a warning never blocks Send to Business Suite
@@ -403,7 +443,7 @@ class McpStoryTools(unittest.TestCase):
         self.assertEqual(p["format"], "story")
         self.assertEqual(p["channels"], ["facebook", "instagram"])
         self.assertEqual([m["kind"] for m in p["media"]], ["image", "image"])
-        self.assertEqual(p["story_link"]["text"], "See trips")
+        self.assertEqual(p["story_links"][0]["text"], "See trips")
         self.assertTrue(r["check"]["ok"], r["check"])
         self.assertEqual(r["status"], "draft")
         with self.assertRaises(ValueError):
@@ -429,10 +469,23 @@ class McpStoryTools(unittest.TestCase):
         for fr in s["frames"]:
             self.assertTrue(os.path.isabs(fr["path"]) and Path(fr["path"]).is_file(), fr)
         self.assertEqual(Path(s["frames"][0]["path"]).read_bytes(), self.f1.read_bytes())  # in order
-        self.assertEqual(s["story_link"]["frame"], 1)
-        self.assertEqual(s["story_link"]["frame_number"], 2)
-        self.assertEqual(s["story_link"]["pixel"], {"x": 540, "y": 1440, "frame_size": "1080x1920"})
-        self.assertEqual(s["story_link"]["url"], "https://www.masterliveaboards.com/komodo/")
+        lk = s["story_links"][0]
+        self.assertEqual((len(s["story_links"]), lk["frame"], lk["frame_number"]), (1, 1, 2))
+        self.assertEqual(lk["pixel"], {"x": 540, "y": 1440, "frame_size": "1080x1920"})
+        self.assertEqual(lk["url"], "https://www.masterliveaboards.com/komodo/")
+        self.assertEqual(s["frames"][1]["link"], lk)
+        self.assertIsNone(s["frames"][0]["link"])
+
+    def test_queue_links_per_frame(self):
+        r = self.add(frames=[str(self.f1), str(self.f2), str(self.f1)], story_link=None,
+                     story_links=[{"frame": 0, "url": "https://www.masterliveaboards.com/trip-a/", "text": "Trip A", "x": 0.5, "y": 0.85},
+                                  {"frame": 2, "url": "https://www.masterliveaboards.com/trip-c/", "x": 0.25, "y": 0.5}])
+        social.send_to_bs({"id": r["id"], "pressed": "user"})
+        s = mcp_server.call("social_story_queue", {})["stories"][0]
+        self.assertEqual([(x["frame"], x["frame_number"], x["url"]) for x in s["story_links"]],
+                         [(0, 1, "https://www.masterliveaboards.com/trip-a/"), (2, 3, "https://www.masterliveaboards.com/trip-c/")])
+        self.assertEqual(s["story_links"][1]["pixel"], {"x": 270, "y": 960, "frame_size": "1080x1920"})
+        self.assertEqual([bool(x["link"]) for x in s["frames"]], [True, False, True])
 
     def test_mark(self):
         r = self.add()

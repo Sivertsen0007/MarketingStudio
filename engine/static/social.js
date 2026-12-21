@@ -195,7 +195,7 @@ const stWord = s => { if (BSW[s]) return BSW[s]; const t = String(s ?? "").repla
 const isStory = p => p && p.format === "story";
 const STORY_SAFE = {x: [0.06, 0.94], y: [0.14, 0.84]};  // as _social_checks.STORY_SAFE: the sticker's centre stays inside
 const stChip = s => `<span class="so-st ${esc(String(s).replace(/ .*/, ""))}">${esc(stWord(s))}</span>`;
-const mediaUrl = id => "/api/meta/media?" + qs({acct: "meta", id});
+const mediaUrl = id => "/api/social/media?" + qs({id});  // stored SoMe files: shown without a Meta ad account
 const sapi = (k, body) => api(A + k, body);
 // ---- the posting time zone (SoMe settings, shared with Email; default Europe/London): the editor's time field, quick
 // picks, queue slots and the best time are wall-clock times there, whatever zone this Mac is in ----

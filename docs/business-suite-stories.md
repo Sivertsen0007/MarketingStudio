@@ -69,3 +69,17 @@ Never post a story straight away, never touch other scheduled content, and never
   time before marking `bs_scheduled`. The list only refreshes after a page reload. The Planner calendar shows the same items.
 - To delete a wrong one: click the row -> **...** in the Story overview panel -> **Delete story** -> **Delete**. Only delete
   items you created in this run.
+
+## Lessons from the end-to-end test (21 Dec 2026)
+
+- Upload: the browser tool may only read files from the agent's own working folder. Copy the queued frames there
+  first (as JPG, which also keeps one upload under 10 MB; 8 PNG frames were 16 MB, as JPG 4.6 MB).
+- Moving the link sticker: a normal mouse drag sometimes does nothing (clicking the sticker reopens the link
+  dialog). What works every time: dispatch pointerdown/mousedown on `document.elementFromPoint(sticker centre)`,
+  then pointermove/mousemove in ~12 steps to the target (on the element under the point and on document), then
+  pointerup/mouseup. Target = image left + x * image width, image top + y * image height (in a 1470x802 viewport
+  the editor image spans x 905-1236, top 153). Check with a zoom screenshot before Apply.
+- Both Facebook and Instagram ticked: one link sticker in the editor goes to both; each frame becomes one scheduled
+  item per channel (8 frames = 16 items).
+- Deleting: one "Delete story" per page load. Without a reload the deleted row stays as a ghost ("--" date) and the
+  next click can hit it again. Loop: reload, open the first row, "..." in Story overview, Delete story, Delete.

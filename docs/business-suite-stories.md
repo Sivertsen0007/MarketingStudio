@@ -12,8 +12,12 @@ stop and report `bs_failed` with what you saw rather than guessing.
 1. `social_story_queue` (MCP): the story sets waiting for Business Suite (status `bs_pending`). Each has `id`, `title`,
    `channels` (instagram and / or facebook), `planned` (ISO with offset), `time_zone` and `planned_local` (the wall time in
    that zone), `frames` (absolute file paths on this Mac, in order; each with its `link` or null) and `story_links`: one
-   entry per frame that has a link (`frame` 0-based, `frame_number` 1-based, `url`, `text`, `x`, `y` as fractions of
-   the frame, and `pixel` = the centre on 1080x1920). A set can have links on several frames, or on none.
+   entry per frame that has a link (`frame` 0-based, `frame_number` 1-based, `url` (the clean link), `final_url`
+   (`{instagram: ..., facebook: ...}`: the link with Studio's UTMs for that channel and frame), `text`, `x`, `y` as
+   fractions of the frame, and `pixel` = the centre on 1080x1920). A set can have links on several frames, or on none.
+   **Always paste `final_url` for the channel you are scheduling, never `url`.** Studio adds the UTMs (utm_source = the
+   channel, utm_medium = story, utm_campaign, utm_content = set and frame, utm_source_platform = marketing-studio,
+   utm_creative_format = story-link-sticker); do not add or change any yourself.
 2. Fill Business Suite's story composer as below, schedule it, verify it.
 3. `social_story_mark` (MCP): `{id, channel: "all" (or one channel), status: "bs_scheduled", note, screenshot}` once it is
    verified, or `status: "bs_failed"` with what went wrong in `note`. Only waiting sets can be marked.
@@ -23,8 +27,11 @@ Never post a story straight away, never touch other scheduled content, and never
 ## Composer
 
 - URL: `https://business.facebook.com/latest/story_composer/?business_id=<BID>&asset_id=<PAGE_ID>`
-- **Share to** (combobox): choose the Page and / or the Instagram account. Untick one to post to only the other. Match the
-  story set's `channels`.
+- **Share to** (combobox): choose the Page or the Instagram account. Untick one to post to only the other.
+- **A set on both Instagram and Facebook: two separate composer runs**, one with only Instagram ticked (stickers get
+  `final_url.instagram`) and one with only Facebook ticked (`final_url.facebook`). The tracked links differ by
+  utm_source, and one sticker in the editor would go to both channels. Mark each channel with `social_story_mark`
+  (`channel: "instagram"` / `"facebook"`) after its run is verified.
 
 ## Upload the frames
 
@@ -41,7 +48,7 @@ Never post a story straight away, never touch other scheduled content, and never
   link sticker.
 - The Instagram link sticker, for **each entry in `story_links`**: open **Edit** on the frame `frame_number` -> **More
   stickers** -> **Link** (the first item). The dialog has **Link** (the URL) and **Custom sticker text** (optional, 25
-  characters). Fill both from that entry, then **Apply**, place it (below), and go on to the next frame with a link.
+  characters). Fill them from that entry (Link = `final_url` for this run's channel), then **Apply**, place it (below), and go on to the next frame with a link.
 - Each frame takes one link sticker (each frame is its own story). Frames without an entry get no sticker.
 
 ## Placement
@@ -83,6 +90,6 @@ Never post a story straight away, never touch other scheduled content, and never
   pointerup/mouseup. Target = image left + x * image width, image top + y * image height (in a 1470x802 viewport
   the editor image spans x 905-1236, top 153). Check with a zoom screenshot before Apply.
 - Both Facebook and Instagram ticked: one link sticker in the editor goes to both; each frame becomes one scheduled
-  item per channel (8 frames = 16 items).
+  item per channel (8 frames = 16 items). That is why sets with links are scheduled in one run per channel (see above).
 - Deleting: one "Delete story" per page load. Without a reload the deleted row stays as a ghost ("--" date) and the
   next click can hit it again. Loop: reload, open the first row, "..." in Story overview, Delete story, Delete.

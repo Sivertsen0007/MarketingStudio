@@ -211,14 +211,16 @@ AREA_TOOLS = [
                     "or mp4/mov 3-60 s), story_links: a list, at most one link sticker per frame: {frame (0-based), url (https), "
                     "text (optional sticker text, max 25 characters), x, y (the sticker's centre as fractions 0..1 of the "
                     "frame; x 0.04-0.96 and y 0.08-0.94, off the progress bar and the reply bar; 0.5 = centred)}. The older "
-                    "story_link (one link, frame default the last) is still accepted. No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
+                    "story_link (one link, frame default the last) is still accepted. campaign: optional utm_campaign for the "
+                    "set's tracked links (UTMs are added automatically when it goes out; give clean URLs). No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
      "inputSchema": {"type": "object", "properties": {"change": {"type": "object"}}, "required": ["change"]}},
     {"name": "social_story_queue",
      "description": "Story sets the user sent to Business Suite (waiting, bs_pending), for the browser agent that schedules them in "
                     "Meta Business Suite's story composer (playbook: docs/business-suite-stories.md). Per story: id, title, "
                     "channels, planned time (ISO with offset, plus the posting time zone name and the local wall time there), "
                     "frames as absolute file paths on this Mac in order (each with its link or null), and story_links: one per "
-                    "frame that has a link (frame, frame_number, url, text, x, y and the pixel centre on 1080x1920). Read-only.",
+                    "frame that has a link (frame, frame_number, url, final_url per channel with Studio's UTMs, text, x, y and the pixel centre on 1080x1920). "
+                    "Paste final_url for the channel being scheduled; a set on both channels is two composer runs. Read-only.",
      "inputSchema": {"type": "object", "properties": {}}},
     {"name": "social_story_mark",
      "description": "After scheduling a story set in Meta Business Suite by hand (browser): mark it bs_scheduled (verified under "

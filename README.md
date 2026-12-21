@@ -432,7 +432,11 @@ link go through Business Suite, never through the API.
    and optional sticker text (up to 25 characters). **Link to a trip** lists the trips from a catalog feed (Setup >
    Advanced > Trip feed for story links), searchable by destination, title, vessel or date, with price and date; Studio
    reads the feed once and keeps it until you press Refresh in the picker. Moving or removing a frame takes its link with
-   it. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
+   it. Every story link is tracked automatically: when it goes out, Studio adds utm_source (instagram or facebook),
+   utm_medium=story, utm_campaign (the set's own campaign, else SoMe settings' utm_campaign, else the set's name),
+   utm_content (the set and frame, e.g. flash-sale-stories-sun-27-dec-f3), utm_source_platform=marketing-studio and
+   utm_creative_format=story-link-sticker. The link you type or pick stays clean; a UTM already on it is kept. The
+   Selected post panel shows the tracked link with a Copy button; SoMe settings > Trackable links turns it off. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
    middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
    bottom 6% (the reply bar) and the outer 4% at the sides; closer than that to the bars is fine, with a warning to check it
    on a phone.

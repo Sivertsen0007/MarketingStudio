@@ -30,7 +30,7 @@ CHANNELS = ("facebook", "instagram", "linkedin")
 CHANNEL_LABEL = {"facebook": "Facebook", "instagram": "Instagram", "linkedin": "LinkedIn"}
 POST_FIELDS = ("title", "channels", "when", "caption", "captions", "first_comment", "hashtags", "link", "alt_text", "location",
                "media", "format", "guest_photos", "consent_confirmed",
-               "approval", "note", "utm", "autolist", "story_links")
+               "approval", "note", "utm", "autolist", "story_links", "campaign")
 FORMATS = ("text", "image", "carousel", "video", "reel", "story")
 STORY_CHANNELS = ("instagram", "facebook")  # a story set never goes to LinkedIn
 BS_STATES = ("bs_pending", "bs_scheduled", "bs_failed")  # story sets through Meta Business Suite (a browser agent)
@@ -40,7 +40,7 @@ DEFAULT_SETTINGS = {"vps_job": False, "vps_host": "", "vps_dir": "", "public_hos
                     # posting slots per channel: ["Tue 09:00", "Thu 18:00"]
                     "slots": {"facebook": ["Tue 09:00", "Thu 18:00"], "instagram": ["Tue 09:00", "Thu 18:00"], "linkedin": ["Wed 10:00"]},
                     # trackable links: add utm_* to links on these channels (never to links that already have UTMs)
-                    "utm": {"facebook": True, "linkedin": True}, "utm_campaign": "organic_social",
+                    "utm": {"facebook": True, "linkedin": True, "story": True}, "utm_campaign": "organic_social",
                     "competitors": []}
 APPROVAL = ("", "needed", "approved")
 
@@ -295,6 +295,8 @@ def clean(fields):
             v = clean_story_links(v)
         elif k == "format":
             v = v if v in FORMATS else "text"
+        elif k == "campaign":  # a story set's utm_campaign: lower case, hyphens (empty = the default)
+            v = re.sub(r"[^a-z0-9_]+", "-", str(v or "").lower()).strip("-")[:80]
         else:
             v = "" if v is None else str(v)
         out[k] = v

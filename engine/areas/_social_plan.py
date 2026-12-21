@@ -180,6 +180,27 @@ def add_utm(url, source, campaign, medium="social"):
     return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, urllib.parse.urlencode(q), u.fragment))
 
 
+def add_params(url, params):
+    """Add query parameters to an http(s) link, each only when the link does not have it yet (names compared without
+    case, so the user's own utm_* always wins). Other parameters and the #fragment are kept. Other links unchanged."""
+    if not url or not url.lower().startswith(("http://", "https://")):
+        return url
+    u = urllib.parse.urlsplit(url)
+    q = urllib.parse.parse_qsl(u.query, keep_blank_values=True)
+    have = {k.lower() for k, _ in q}
+    q += [(k, v) for k, v in params if v and k.lower() not in have]
+    return urllib.parse.urlunsplit((u.scheme, u.netloc, u.path, urllib.parse.urlencode(q), u.fragment))
+
+
+def slug(text, n=30):
+    """'Flash Sale stories: Sun 27 Dec, five places' -> 'flash-sale-stories-sun-27-dec' (lower case, hyphens, cut at a
+    word boundary within n characters)."""
+    s = re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    if len(s) > n:
+        s = s[:n + 1].rsplit("-", 1)[0] if "-" in s[:n + 1] else s[:n]
+    return s.strip("-")
+
+
 def campaign_slug(text):
     s = re.sub(r"[^a-z0-9]+", "_", (text or "").lower()).strip("_")
     return s[:40] or "organic_social"

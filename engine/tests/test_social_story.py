@@ -501,6 +501,9 @@ class McpStoryTools(unittest.TestCase):
         self.assertEqual(lk["pixel"], {"x": 540, "y": 1440, "frame_size": "1080x1920"})
         self.assertEqual(lk["url"], "https://www.masterliveaboards.com/komodo/")
         self.assertEqual(s["frames"][1]["link"], lk)
+        self.assertEqual(sorted(lk["final_url"]), ["facebook", "instagram"])
+        self.assertTrue(lk["final_url"]["instagram"].startswith("https://www.masterliveaboards.com/komodo/?utm_source=instagram&utm_medium=story"))
+        self.assertIn("utm_content=komodo-story-f2", lk["final_url"]["facebook"])
         self.assertIsNone(s["frames"][0]["link"])
 
     def test_queue_links_per_frame(self):
@@ -561,6 +564,66 @@ class McpStoryTools(unittest.TestCase):
         names = {t["name"] for t in mcp_server.TOOLS}
         self.assertNotIn("social_send_to_bs", names)
         self.assertFalse(any("send_to_bs" in n for n in names))
+
+
+class StoryUtm(unittest.TestCase):
+    """UTMs on story link stickers: added to the final URL only, never stored, never duplicated."""
+
+    def setUp(self):
+        fresh()
+
+    def test_add_params(self):
+        from areas import _social_plan as plan
+        u = plan.add_params("https://x.com/a?b=1&UTM_Source=mine#top", [("utm_source", "instagram"), ("utm_medium", "story")])
+        self.assertEqual(u, "https://x.com/a?b=1&UTM_Source=mine&utm_medium=story#top")  # the user's own wins, case-insensitive
+        self.assertEqual(plan.add_params("mailto:a@b.c", [("utm_source", "x")]), "mailto:a@b.c")
+        self.assertEqual(plan.add_params("", [("utm_source", "x")]), "")
+        self.assertEqual(plan.slug("Flash Sale stories: Sun 27 Dec, five places to dive"), "flash-sale-stories-sun-27-dec")
+
+    def test_final_url_per_channel_and_frame(self):
+        p = store.save({"format": "story", "title": "Flash Sale stories: Sun 27 Dec, five places to dive", "channels": ["instagram", "facebook"],
+                        "media": [{"media_id": m} for m in "abc"],
+                        "story_links": [{"frame": 1, "url": "https://masterliveaboards.com/offers/?ref=a#dates"}]})
+        self.assertEqual(p["story_links"][0]["url"], "https://masterliveaboards.com/offers/?ref=a#dates")  # stored clean
+        t = social._view(p)["story_tracking"]
+        self.assertTrue(t["on"])
+        self.assertEqual(t["campaign"], "flash-sale-stories-sun-27-dec")
+        ig = t["links"]["1"]["instagram"]
+        self.assertEqual(ig, "https://masterliveaboards.com/offers/?ref=a&utm_source=instagram&utm_medium=story"
+                             "&utm_campaign=flash-sale-stories-sun-27-dec&utm_content=flash-sale-stories-sun-27-dec-f2"
+                             "&utm_source_platform=marketing-studio&utm_creative_format=story-link-sticker#dates")
+        self.assertIn("utm_source=facebook", t["links"]["1"]["facebook"])
+        self.assertEqual(social.story_final_url(p, "https://x.com/?utm_campaign=own", 0, "instagram").count("utm_campaign"), 1)
+
+    def test_campaign_default_and_override(self):
+        p = store.save({"format": "story", "title": "Palau push", "media": [{"media_id": "a"}]})
+        self.assertEqual(social.story_campaign(p), "palau-push")
+        social.save_settings({"utm_campaign": "january sale"})
+        self.assertEqual(social.story_campaign(store.get(p["id"])), "january_sale")  # the setting, when it was changed
+        p = store.save({"id": p["id"], "campaign": "Flash Sale 2027!"})
+        self.assertEqual(p["campaign"], "flash-sale-2027")
+        self.assertEqual(social.story_campaign(p), "flash-sale-2027")
+        r = social.add_draft({"format": "story", "title": "x", "campaign": "from-claude"})
+        self.assertEqual(store.get(r["id"])["campaign"], "from-claude")
+
+    def test_setting_off_and_post_off(self):
+        p = store.save({"format": "story", "title": "T", "media": [{"media_id": "a"}], "story_links": [{"frame": 0, "url": "https://x.com/"}]})
+        social.save_settings({"utm": {"story": False}})
+        t = social._view(store.get(p["id"]))["story_tracking"]
+        self.assertFalse(t["on"])
+        self.assertEqual(t["links"]["0"]["instagram"], "https://x.com/")
+        social.save_settings({"utm": {"story": True}})
+        self.assertTrue(social.story_utm_on(store.get(p["id"])))
+        p = store.save({"id": p["id"], "utm": False})  # the set's own Trackable link tick
+        self.assertFalse(social.story_utm_on(p))
+
+    def test_track_preview_and_apply_link_store_clean(self):
+        p = store.save({"format": "story", "title": "Truk", "channels": ["instagram"], "media": [{"media_id": "a"}, {"media_id": "b"}]})
+        r = social.story_track({"id": p["id"], "url": "https://masterliveaboards.com/trip/", "frame": 1})
+        self.assertEqual(list(r["urls"]), ["instagram"])
+        self.assertIn("utm_content=truk-f2", r["urls"]["instagram"])
+        social.apply_link({"ids": [p["id"]], "link": {"url": "https://masterliveaboards.com/trip/", "x": 0.5, "y": 0.88}})
+        self.assertEqual({x["url"] for x in store.get(p["id"])["story_links"]}, {"https://masterliveaboards.com/trip/"})
 
 
 FEED = b"""<?xml version="1.0" encoding="UTF-8"?>

@@ -202,10 +202,71 @@ def _story_open(p, channels=None):
             and (res.get(c) or {}).get("status") not in ("bs_pending", "bs_scheduled")]
 
 
+# ---------- story link tracking: UTMs added to the final URL, never stored (the stored URL is what the user typed) ----------
+
+STORY_UTM_DEFAULT = "organic_social"  # the built-in utm_campaign setting: not a choice the user made
+
+
+def story_utm_on(p):
+    """Story link stickers get UTMs unless SoMe settings > Trackable links has stories off, or the set's own
+    "Trackable link" is off."""
+    return bool((store.settings().get("utm") or {}).get("story", True)) and p.get("utm", True) is not False
+
+
+def story_campaign(p):
+    """The set's utm_campaign: its own campaign field, else the SoMe utm_campaign setting (when it was changed from the
+    built-in default), else a slug of its title."""
+    if p.get("campaign"):
+        return p["campaign"]
+    s = store.settings().get("utm_campaign") or ""
+    if s and s != STORY_UTM_DEFAULT:
+        return s
+    return plan.slug(p.get("title")) or "story"
+
+
+def story_params(p, frame, channel):
+    base = plan.slug(p.get("title")) or p.get("id") or "story"
+    return [("utm_source", channel), ("utm_medium", "story"), ("utm_campaign", story_campaign(p)),
+            ("utm_content", f"{base}-f{frame + 1}"), ("utm_source_platform", "marketing-studio"),
+            ("utm_creative_format", "story-link-sticker")]
+
+
+def story_final_url(p, url, frame, channel):
+    """The URL that goes on the sticker for one frame on one channel (UTMs added when tracking is on)."""
+    if not url or not story_utm_on(p) or frame is None:
+        return url
+    return plan.add_params(url, story_params(p, frame, channel))
+
+
+def story_channels(p):
+    return [c for c in p.get("channels") or [] if c in store.STORY_CHANNELS] or list(store.STORY_CHANNELS)
+
+
+def story_tracking(p):
+    """For the UI and the queue: {on, campaign, links: {frame: {channel: final URL}}}."""
+    return {"on": story_utm_on(p), "campaign": story_campaign(p),
+            "links": {str(lk["frame"]): {c: story_final_url(p, lk["url"], lk["frame"], c) for c in story_channels(p)}
+                      for lk in p.get("story_links") or [] if lk.get("url") and lk.get("frame") is not None}}
+
+
+def story_track(body):
+    """Preview a tracked link before it is saved: {id (or title / campaign / utm / channels), url, frame}.
+    -> {on, campaign, urls: {channel: final URL}}. Read-only."""
+    p = store.get(body["id"]) if body.get("id") else {**store.blank(), "format": "story", **store.clean(body)}
+    p = {**p, **({"campaign": store.clean({"campaign": body["campaign"]})["campaign"]} if "campaign" in body else {})}
+    fr = int(body.get("frame") or 0)
+    url = str(body.get("url") or "").strip()
+    return {"on": story_utm_on(p), "campaign": story_campaign(p),
+            "urls": {c: story_final_url(p, url, fr, c) for c in story_channels(p)}}
+
+
 def _view(p, links=False):
     tr = tracker(p)
     final = {c: tr(c, "", p.get("link") or "")[1] for c in p.get("channels") or [] if c != "instagram" and p.get("link")}
-    return {**p, "status": store.status(p), "check": check(p, links), "final_links": final}
+    out = {**p, "status": store.status(p), "check": check(p, links), "final_links": final}
+    if is_story(p):
+        out["story_tracking"] = story_tracking(p)
+    return out
 
 
 # ---------- reading ----------
@@ -515,7 +576,7 @@ def save_settings(body):
     if "slots" in body:
         ch["slots"] = {c: plan.fmt_slots(plan.parse_slots(v)) for c, v in (body["slots"] or {}).items() if c in store.CHANNELS}
     if "utm" in body:
-        ch["utm"] = {c: bool(v) for c, v in (body["utm"] or {}).items() if c in ("facebook", "linkedin")}
+        ch["utm"] = {c: bool(v) for c, v in (body["utm"] or {}).items() if c in ("facebook", "linkedin", "story")}
     if "utm_campaign" in body:
         ch["utm_campaign"] = plan.campaign_slug(body["utm_campaign"])
     if "competitors" in body:
@@ -975,6 +1036,7 @@ def story_queue():
                 frames.append({"index": i, "path": "", "kind": m.get("kind", "image"), "error": f"not found on this Mac: {ex}"})
         when = store.parse_when((res.get(chs[0]) or {}).get("scheduled_for") or p.get("when"))
         links = [{"frame": lk["frame"], "frame_number": lk["frame"] + 1, "url": lk["url"], "text": lk.get("text") or "",
+                  "final_url": {c: story_final_url(p, lk["url"], lk["frame"], c) for c in chs},
                   "x": lk["x"], "y": lk["y"], "pixel": {"x": round(lk["x"] * STORY_W), "y": round(lk["y"] * STORY_H),
                                                         "frame_size": f"{STORY_W}x{STORY_H}"}}
                  for lk in p.get("story_links") or [] if lk.get("url") and lk.get("frame") is not None]
@@ -1686,7 +1748,7 @@ POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move"
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
         "approve": approve, "unapprove": unapprove, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
         "library_save": library_save, "library_remove": library_remove, "autolist_fill": autolist_fill, "report": report,
-        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs, "apply_link": apply_link,
+        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs, "apply_link": apply_link, "story_track": story_track,
         "check": lambda b: check(store.get(b["id"]) if b.get("id") and not b.get("post") else {**store.blank(), **store.clean(b.get("post") or {})})}
 
 

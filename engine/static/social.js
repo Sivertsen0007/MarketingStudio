@@ -1124,7 +1124,7 @@ function drawStories(){
       <select id="soStRange" aria-label="Which story sets"><option value="upcoming" ${sr === "upcoming" ? "selected" : ""}>From today</option><option value="all" ${sr === "all" ? "selected" : ""}>All, also past</option></select>
       <select id="soStF" aria-label="Status">${[["all", "All statuses"], ["draft", "Draft"], ["approved", "Approved"], ["waiting", "Waiting for Business Suite"], ["scheduled", "Scheduled in Business Suite"], ["failed", "Failed"]].map(([v, t]) => `<option value="${v}" ${sf === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <input type="search" id="soStQ" placeholder="Search titles, e.g. Flash Sale" aria-label="Search story set titles" value="${esc(sq)}">
-      <button class="primary" id="soStSend" ${ready.length ? "" : "disabled"} title="Sends every approved story set whose checks pass">Send approved to Business Suite${ready.length ? ` (${ready.length})` : ""}</button></div>
+      <button class="primary" id="soStSend" ${ready.length ? "" : "disabled"} title="${ready.length ? "Sends every approved story set whose checks pass" : "Press Approve under a story set first: only approved sets go to Business Suite"}">${ready.length ? `Send approved to Business Suite (${ready.length})` : "Approve a story set to send it"}</button></div>
     <div class="so-sty-wrap">${groups.map(([k, ps]) => `<section class="so-sgroup" aria-label="${esc(k)}"><div class="so-sday">${esc(k)}${k !== "No time yet" ? ` <span class="hint" style="margin:0;font-weight:500">(${esc(tzCity(tz))} time)</span>` : ""}</div>
       <div class="so-sgrid">${ps.map(cardHTML).join("")}</div></section>`).join("") || `<div class="empty">No story sets${sq || sf !== "all" ? " with these filters" : sr === "upcoming" ? " from today on" : ""}. Make one with New post, post type Story.</div>`}</div>`;
   for (const p of list) mountCard(p.id);
@@ -1181,7 +1181,8 @@ function saveCard(id, then){
 function storyCounts(){
   const all = storySets(), n = k => all.filter(p => storyState(p) === k).length, ready = all.filter(sendable);
   const c = byId("soStCnt"); c.textContent = `${all.length} story set${all.length === 1 ? "" : "s"} · ${n("approved")} approved · ${n("waiting")} waiting · ${n("scheduled")} scheduled`;
-  const b = byId("soStSend"); b.disabled = !ready.length; b.textContent = "Send approved to Business Suite" + (ready.length ? ` (${ready.length})` : "");
+  const b = byId("soStSend"); b.disabled = !ready.length; b.textContent = ready.length ? `Send approved to Business Suite (${ready.length})` : "Approve a story set to send it";
+  b.title = ready.length ? "Sends every approved story set whose checks pass" : "Press Approve under a story set first: only approved sets go to Business Suite";
 }
 function setRow(p, checked){
   return `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pid="${esc(p.id)}" ${checked ? "checked" : ""}>

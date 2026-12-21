@@ -358,6 +358,31 @@ class SendToBusinessSuite(unittest.TestCase):
         self.assertTrue(r["ok"], r)
         self.assertTrue(any("reply bar" in x for x in r["warnings"]))
 
+    def test_same_link_on_every_frame(self):
+        a = self.new(title="A", media=[{"media_id": m, "kind": "image"} for m in "abc"],
+                     story_links=[{"frame": 0, "url": "https://old/0"}, {"frame": 2, "url": "https://old/2"}])
+        b = self.new(title="B", media=[{"media_id": m, "kind": "image"} for m in "de"], story_links=[])
+        locked = self.new(title="C")
+        social.send_to_bs({"id": locked["id"], "pressed": "user"})
+        before = store.get(locked["id"])["story_links"]
+        link = {"url": "https://www.masterliveaboards.com/offers/", "text": "See the offers", "x": 0.5, "y": 0.88}
+        ids = [a["id"], b["id"], locked["id"], "nope"]
+        dry = social.apply_link({"ids": ids, "link": link, "dry_run": True})
+        self.assertEqual((dry["frames"], dry["replaced"]), (5, 2))
+        self.assertEqual({r["id"] for r in dry["skipped"]}, {locked["id"], "nope"})
+        self.assertEqual(len(store.get(a["id"])["story_links"]), 2)  # a dry run changes nothing
+        r = social.apply_link({"ids": ids, "link": link})
+        self.assertEqual((r["frames"], r["replaced"], r["dry_run"]), (5, 2, False))
+        for pid, n in ((a["id"], 3), (b["id"], 2)):
+            ls = store.get(pid)["story_links"]
+            self.assertEqual([(x["frame"], x["url"], x["text"], x["x"], x["y"]) for x in ls],
+                             [(i, link["url"], "See the offers", 0.5, 0.88) for i in range(n)])
+        self.assertEqual([x["media_id"] for x in store.get(a["id"])["story_links"]], ["a", "b", "c"])
+        self.assertEqual(store.get(locked["id"])["story_links"], before)  # waiting for Business Suite: untouched
+        with self.assertRaises(ValueError):
+            social.apply_link({"ids": [a["id"]], "link": {"url": ""}})
+        self.assert_nothing_sent()
+
     def test_one_channel(self):
         p = self.new()
         r = social.send_to_bs({"id": p["id"], "pressed": "user", "channels": ["instagram"]})

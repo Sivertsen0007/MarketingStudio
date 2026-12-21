@@ -990,6 +990,42 @@ def story_queue():
                     "Nothing here posts anything."}
 
 
+def apply_link(body, by="you"):
+    """Same link on every frame: {ids: [story set ids], link: {url, text, x, y}, dry_run}. Each set that can still be
+    edited gets that link on all its frames, replacing the links it had (one save per set); sets that are with Business
+    Suite, scheduled or published are skipped. A draft change only: nothing goes anywhere.
+    -> {sets: [{id, title, frames, replaced, skipped}], frames, replaced, skipped, dry_run}"""
+    lk = store.clean_story_link({**(body.get("link") or {}), "frame": 0}) or {}
+    if not lk.get("url"):
+        raise ValueError("give the link a URL")
+    dry = bool(body.get("dry_run"))
+    out = []
+    for pid in list(dict.fromkeys(str(x) for x in body.get("ids") or [])):
+        try:
+            p = store.get(pid)
+        except ValueError:
+            out.append({"id": pid, "title": "", "frames": 0, "replaced": 0, "skipped": "not found"})
+            continue
+        row = {"id": pid, "title": p.get("title") or "", "frames": len(p.get("media") or []), "replaced": 0, "skipped": ""}
+        try:
+            if not is_story(p):
+                raise ValueError("not a story set")
+            _editable(p)
+            if not row["frames"]:
+                raise ValueError("no frames yet")
+        except ValueError as ex:
+            row.update(frames=0, skipped=str(ex))
+            out.append(row)
+            continue
+        row["replaced"] = len([x for x in p.get("story_links") or [] if x.get("url") or x.get("text")])
+        if not dry:
+            links = [{**lk, "frame": i, "media_id": m.get("media_id", "")} for i, m in enumerate(p["media"])]
+            store.save({"id": pid, "story_links": links}, by)
+        out.append(row)
+    return {"sets": out, "frames": sum(r["frames"] for r in out), "replaced": sum(r["replaced"] for r in out),
+            "skipped": [r for r in out if r["skipped"]], "dry_run": dry}
+
+
 def story_mark(body, by="claude"):
     """The browser agent's report (MCP social_story_mark): bs_pending -> bs_scheduled (with an optional note / screenshot
     path) or bs_failed (the note is the error). Only moves bs_pending channels; never publishes anything.
@@ -1650,7 +1686,7 @@ POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move"
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
         "approve": approve, "unapprove": unapprove, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
         "library_save": library_save, "library_remove": library_remove, "autolist_fill": autolist_fill, "report": report,
-        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs,
+        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs, "apply_link": apply_link,
         "check": lambda b: check(store.get(b["id"]) if b.get("id") and not b.get("post") else {**store.blank(), **store.clean(b.get("post") or {})})}
 
 

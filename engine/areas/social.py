@@ -325,7 +325,14 @@ GET = {"state": get_state, "calendar": get_calendar, "post": get_post, "publishe
        "slot": lambda q: get_slot(q), "quick_times": lambda q: get_quick_times(q), "heatmap": lambda q: get_heatmap(q),
        "library": lambda q: get_library(q), "hashtags": lambda q: get_hashtags(q), "feed": lambda q: get_feed(q),
        "analytics": lambda q: get_analytics(q), "competitors": lambda q: get_competitors(q),
-       "schedule_preview": lambda q: schedule_preview(q)}
+       "schedule_preview": lambda q: schedule_preview(q), "trips": lambda q: get_trips(q)}
+
+
+def get_trips(q):
+    """Trips for the story link picker (the trip feed set in Setup). Uses the kept copy; refresh=1 is the picker's
+    Refresh. Read-only."""
+    from . import _social_trips as tr  # noqa: PLC0415
+    return tr.trips(refresh=q.get("refresh") == "1")
 
 
 # ---------- drafts (you and Claude) ----------

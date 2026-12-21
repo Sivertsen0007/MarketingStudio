@@ -8,10 +8,12 @@ _os.environ.setdefault("MSTUDIO_HOME", _tf.mkdtemp(prefix="mstudio-test-"))
 _os.environ["MSTUDIO_KEYCHAIN"] = "0"
 
 import datetime as dt
+import json
 import os
 import struct
 import sys
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -534,6 +536,88 @@ class McpStoryTools(unittest.TestCase):
         names = {t["name"] for t in mcp_server.TOOLS}
         self.assertNotIn("social_send_to_bs", names)
         self.assertFalse(any("send_to_bs" in n for n in names))
+
+
+FEED = b"""<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:g="http://base.google.com/ns/1.0"><channel><title>Trips</title>
+<item><g:id>pacific-master-truk-lagoon-30-dec-2026</g:id><g:title>Truk Lagoon - 30 Dec 2026 | Pacific Master</g:title>
+<g:link>https://masterliveaboards.com/schedules-prices/pacific-master-truk-lagoon-30-dec-2026/</g:link>
+<g:image_link>https://masterliveaboards.com/img/truk.jpg</g:image_link><g:availability>in stock</g:availability>
+<g:price>4,250.00 USD</g:price><g:sale_price>3400.00 USD</g:sale_price><g:product_type>Liveaboard Diving &gt; Truk Lagoon</g:product_type></item>
+<item><g:id>palau-2-jan-2027</g:id><g:title>Palau - 2 Jan 2027 | Palau Master</g:title>
+<g:link>https://masterliveaboards.com/schedules-prices/palau-master-palau-2-jan-2027/</g:link>
+<g:price>3900.00 USD</g:price><g:product_type>Liveaboard Diving &gt; Palau</g:product_type></item>
+<item><g:id>bad</g:id><g:title>No link</g:title><g:link>http://insecure.example/</g:link></item>
+</channel></rss>"""
+
+
+class Trips(unittest.TestCase):
+    """The trip picker's feed: parsed with the stdlib, kept in a cache, fetched only without a copy or on Refresh."""
+
+    def setUp(self):
+        from areas import _social_trips as tr
+        self.tr = tr
+        (Path(TMP) / tr.CACHE).unlink(missing_ok=True)
+        self.net = mock.patch("urllib.request.urlopen", side_effect=AssertionError("no network in tests"))
+        self.net.start()
+
+    def tearDown(self):
+        self.net.stop()
+
+    def test_parse(self):
+        t = self.tr.parse(FEED)
+        self.assertEqual(len(t), 2)  # the http:// item is left out
+        a = t[0]
+        self.assertEqual((a["title"], a["vessel"], a["destination"], a["date"]),
+                         ("Truk Lagoon - 30 Dec 2026 | Pacific Master", "Pacific Master", "Truk Lagoon", "2026-12-30"))
+        self.assertEqual((a["price"], a["sale_price"], a["currency"]), (4250.0, 3400.0, "USD"))
+        self.assertEqual(a["url"], "https://masterliveaboards.com/schedules-prices/pacific-master-truk-lagoon-30-dec-2026/")
+        self.assertEqual(a["image"], "https://masterliveaboards.com/img/truk.jpg")
+        self.assertEqual((t[1]["sale_price"], t[1]["date"], t[1]["image"]), (None, "2027-01-02", ""))
+        with self.assertRaises(ValueError):  # no DTDs or entities
+            self.tr.parse(b'<?xml version="1.0"?><!DOCTYPE x [<!ENTITY a "aaaa">]><rss><channel/></rss>')
+
+    def test_cache_then_refresh(self):
+        calls = []
+
+        def fake(url):
+            calls.append(url)
+            c = {"ts": time.time(), "url": url, "trips": self.tr.parse(FEED)}
+            (Path(TMP) / self.tr.CACHE).write_text(json.dumps(c))
+            return c
+        r = self.tr.trips(fetcher=fake)  # no copy yet: fetched once
+        self.assertEqual((len(r["trips"]), len(calls), r["error"]), (2, 1, ""))
+        self.assertEqual(r["url"], self.tr.DEFAULT_FEED)
+        r = self.tr.trips(fetcher=fake)  # the kept copy
+        self.assertEqual((len(r["trips"]), len(calls)), (2, 1))
+        self.tr.trips(refresh=True, fetcher=fake)  # the picker's Refresh
+        self.assertEqual(len(calls), 2)
+        r = self.tr.trips(refresh=True, fetcher=lambda u: (_ for _ in ()).throw(OSError("offline")))
+        self.assertEqual(len(r["trips"]), 2)  # a failed refresh keeps the old copy and says why
+        self.assertIn("offline", r["error"])
+
+    def test_route_uses_the_cache(self):
+        c = {"ts": time.time(), "url": self.tr.DEFAULT_FEED, "trips": self.tr.parse(FEED)}
+        (Path(TMP) / self.tr.CACHE).write_text(json.dumps(c))
+        with mock.patch.object(self.tr, "fetch", side_effect=AssertionError("must not fetch")):
+            r = social.GET["trips"]({})
+        self.assertEqual([x["vessel"] for x in r["trips"]], ["Pacific Master", "Palau Master"])
+        self.assertTrue(r["fetched_at"])
+        with mock.patch.object(self.tr, "fetch", return_value=c) as f:
+            social.GET["trips"]({"refresh": "1"})
+        f.assert_called_once()
+
+    def test_feed_url_setting(self):
+        import appconfig
+        self.assertIn("SOCIAL_TRIP_FEED_URL", {k[0] for k in appconfig.KEYS})
+        self.assertNotIn("SOCIAL_TRIP_FEED_URL", appconfig.SECRET_NAMES)
+        with mock.patch.object(appconfig, "get", return_value="https://example.com/feed.xml"):
+            self.assertEqual(self.tr.feed_url(), "https://example.com/feed.xml")
+            with mock.patch.object(self.tr, "fetch", return_value={"ts": time.time(), "url": "https://example.com/feed.xml", "trips": []}) as f:
+                self.tr.trips()  # a copy of another feed is not used
+            f.assert_called_once()
+        with self.assertRaises(ValueError):
+            self.tr.fetch("http://example.com/feed.xml")
 
 
 if __name__ == "__main__":

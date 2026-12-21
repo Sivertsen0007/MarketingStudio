@@ -71,6 +71,7 @@ KEYS = [
     ("LINKEDIN_ORG_URN", "Organisation URN", "LinkedIn", False, "urn:li:organization:<id>"),
     ("STUDIO_EMAIL_FOLDER", "Folder for saved email HTML", "Advanced", False, "Where Save HTML to folder writes. Default: Studio's data folder."),
     ("STUDIO_IMAGE_LIBRARY", "R2 image library folder", "Advanced", False, "Optional: a folder with r2_client.py, for uploading local SoMe media."),
+    ("SOCIAL_TRIP_FEED_URL", "Trip feed for story links", "Advanced", False, "Optional: a product feed (Google / Meta catalog XML) the SoMe trip picker reads for story links. Default: https://masterliveaboards.com/feeds/meta-catalog.xml/"),
 ]
 # set by Sign in with Google / Import, not typed in the form
 HIDDEN_SECRETS = ("GOOGLE_REFRESH_TOKEN", "GOOGLE_SA_JSON", "TEAM_DEVICE_TOKEN")  # TEAM_: team.py (join a team)

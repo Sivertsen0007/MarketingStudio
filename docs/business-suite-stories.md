@@ -1,0 +1,71 @@
+# Business Suite stories: browser playbook
+
+How a browser agent (Claude with a browser tool) schedules a Studio story set with a link sticker in Meta Business Suite.
+Meta's API can't add a link sticker to a story, so Studio never posts stories itself. The user presses **Send to Business
+Suite** in Studio; the agent does the rest by hand in the browser and reports back.
+
+Verified by hand on 21 December 2026 in Meta Business Suite desktop, on a test account. If Business Suite looks different,
+stop and report `bs_failed` with what you saw rather than guessing.
+
+## The loop
+
+1. `social_story_queue` (MCP): the story sets waiting for Business Suite (status `bs_pending`). Each has `id`, `title`,
+   `channels` (instagram and / or facebook), `planned` (ISO with offset), `time_zone` and `planned_local` (the wall time in
+   that zone), `frames` (absolute file paths on this Mac, in order) and `story_link` (`frame` 0-based, `frame_number`
+   1-based, `url`, `text`, `x`, `y` as fractions of the frame, and `pixel` = the centre on 1080x1920).
+2. Fill Business Suite's story composer as below, schedule it, verify it.
+3. `social_story_mark` (MCP): `{id, channel: "all" (or one channel), status: "bs_scheduled", note, screenshot}` once it is
+   verified, or `status: "bs_failed"` with what went wrong in `note`. Only waiting sets can be marked.
+
+Never post a story straight away, never touch other scheduled content, and never use a real account for experiments.
+
+## Composer
+
+- URL: `https://business.facebook.com/latest/story_composer/?business_id=<BID>&asset_id=<PAGE_ID>`
+- **Share to** (combobox): choose the Page and / or the Instagram account. Untick one to post to only the other. Match the
+  story set's `channels`.
+
+## Upload the frames
+
+- There is no persistent `<input type=file>`. Override `HTMLInputElement.prototype.click` to capture the file input when
+  **Add photo/video** is clicked, give it an `aria-label` and attach it to the DOM, then set the files on it with the browser
+  tool's file upload. Several files at once work and keep their order: upload the `frames` paths in the order given.
+- Alternative that also works: dispatch `dragenter`, `dragover` and `drop` with a `DataTransfer` on the
+  "Drag and drop photos or videos here." element.
+
+## The link sticker
+
+- Each frame row has **Edit**, **Add link** and **Remove**.
+- **Add link** is Facebook's swipe-up link only (disabled when only Instagram is selected). Do not use it for the Instagram
+  link sticker.
+- The Instagram link sticker: open **Edit** on the frame given by `story_link.frame_number` (by default the last frame) ->
+  **More stickers** -> **Link** (the first item). The dialog has **Link** (the URL) and **Custom sticker text** (optional,
+  25 characters). Fill both from `story_link`, then **Apply**.
+- Only one link sticker per frame.
+
+## Placement
+
+- The sticker appears in the middle of the editor. Drag it to the target: `story_link.x` across and `story_link.y` down the
+  frame (`pixel` gives the same point on 1080x1920).
+- In a 1470x746 viewport the editor image spans x 905 to 1236 and starts at y 135 (about 588 high for 9:16, partly below
+  the fold). So the target is roughly x = 905 + x * 331 and y = 135 + y * 588 on screen; scroll if it is below the fold.
+- What you see in the editor is what goes live. Don't nudge twice blindly: take a zoomed screenshot and check before you
+  move it again.
+- After **Apply**, the Instagram preview in the composer matches the editor.
+
+## Schedule
+
+- Turn on **Schedule**. Facebook and Instagram get separate date and time fields, shown in the browser's local time zone
+  (not necessarily Studio's posting time zone: convert `planned` to the browser's zone). The default is now + 2 hours.
+- Edit the hour with ArrowUp / ArrowDown on the hour segment and type the minutes. Set both channels' fields.
+- The allowed window is 20 minutes to 29 days ("A scheduled story needs to be shared between 20 mins and 29 days from when
+  you create it."). If the planned time is already too close, report `bs_failed`; don't pick another time yourself.
+- Press the blue **Schedule** button. Success shows the toast "Your story has been successfully scheduled for publishing."
+- Each frame becomes its own scheduled item.
+
+## Verify, and delete if needed
+
+- **Content** -> **Stories** -> **Scheduled** lists every frame ("Photo · 5 seconds" and the date). Check the count and the
+  time before marking `bs_scheduled`. The list only refreshes after a page reload. The Planner calendar shows the same items.
+- To delete a wrong one: click the row -> **...** in the Story overview panel -> **Delete story** -> **Delete**. Only delete
+  items you created in this run.

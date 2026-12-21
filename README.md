@@ -427,8 +427,12 @@ link go through Business Suite, never through the API.
 
 1. **New post**, post type **Story**. Add 1 to 10 frames in order (vertical JPG / PNG, ideally 1080x1920, or MP4 / MOV of
    3 to 60 seconds and up to 100 MB). Tick Instagram and / or Facebook (stories have no LinkedIn and no caption).
-2. Add the **link**: the URL (https), optional sticker text (up to 25 characters) and the frame that carries it (default the
-   last one). Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
+2. Add **links**: each frame can carry one link sticker (each frame is its own story on Instagram). Step to a frame on the
+   story preview and use **+ Add link**: the URL (https; type it, pick one already used in the set, or **Link to a trip**)
+   and optional sticker text (up to 25 characters). **Link to a trip** lists the trips from a catalog feed (Setup >
+   Advanced > Trip feed for story links), searchable by destination, title, vessel or date, with price and date; Studio
+   reads the feed once and keeps it until you press Refresh in the picker. Moving or removing a frame takes its link with
+   it. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
    middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
    bottom 6% (the reply bar) and the outer 4% at the sides; closer than that to the bars is fine, with a warning to check it
    on a phone.

@@ -185,9 +185,11 @@ const CSS = `
 .so-phs .bars .done i,.so-phs .bars .cur i{width:100%}
 .so-phs .bars .cur.run i{width:0;animation:soFill var(--dur,5s) linear forwards}
 @keyframes soFill{to{width:100%}}
-.so-phs .acct{position:absolute;left:10px;right:10px;top:18px;display:flex;align-items:center;gap:7px;color:var(--on-accent);font-size:12px;font-weight:700;z-index:2;pointer-events:none}
-.so-phs .acct .av{width:26px;height:26px;border-radius:50%;background:linear-gradient(135deg,var(--ch-ig),var(--violet));box-shadow:0 0 0 2px var(--on-accent)}
-.so-phs .acct .tm{font-weight:500;opacity:.85}
+.so-phs .acct{position:absolute;left:9px;right:9px;top:17px;display:flex;align-items:center;gap:5px;color:var(--on-accent);font-size:10.5px;font-weight:600;z-index:2;pointer-events:none;opacity:.92;text-shadow:0 1px 2px var(--overlay)}
+.so-phs .acct .av{width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--ch-ig),var(--violet))}
+.so-phs .acct .tm{font-weight:500;opacity:.8}
+.so-ph.mini .acct{top:14px;font-size:9.5px}.so-ph.mini .acct .av{width:14px;height:14px}.so-ph.mini .acct .tm{display:none}
+.so-ph.mini .bars{top:6px;left:6px;right:6px}.so-ph.mini .ldots{top:10px;left:6px;right:6px}
 .so-phs .band{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 30%,transparent);color:var(--on-accent);font-size:10px;font-weight:700;letter-spacing:.3px;pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease);z-index:2}
 .so-phs .band.top{top:0;height:8%}.so-phs .band.bot{bottom:0;height:6%}
 .so-ph.dragging .band{opacity:1}
@@ -226,41 +228,56 @@ const CSS = `
 .so-tp .tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.so-tp .tt b{font-size:13px;color:var(--text);font-weight:600}.so-tp .tt span{font-size:12px;color:var(--muted)}
 .so-tp .pr{flex:none;font-size:12.5px;color:var(--text2);text-align:right}.so-tp .pr b{color:var(--ok-text)}.so-tp .pr s{color:var(--muted)}
 .so-phw{font-size:12px;font-weight:600;color:var(--bad-text);min-height:0;margin-top:6px}.so-phw.soft{color:var(--warn)}
-.so-sty-days{padding:6px 18px 24px;display:flex;flex-direction:column;gap:18px}
-.so-dsec{min-width:0}
-.so-dsech{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap;padding:10px 0}
-.so-dsech .so-sday{padding:0}.so-dsech button{height:30px;padding:0 11px;font-size:12.5px;margin-left:auto}
-.so-drow{display:flex;gap:28px;overflow-x:auto;padding:2px 2px 14px;align-items:flex-start}
-.so-set{flex:none;display:flex;flex-direction:column;gap:10px;padding-left:14px;border-left:2px solid var(--line2)}
-.so-set:first-child{padding-left:0;border-left:0}
-.so-sc.so-seth{width:auto;max-width:640px;min-width:200px}
+.so-stw{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:0 16px 16px;align-items:start}
+.so-stl{min-width:0;display:flex;flex-direction:column;gap:16px}
+.so-dsec{display:flex;flex-direction:column;gap:16px}
+.so-dsech{position:sticky;top:var(--sth,0);z-index:4;background:var(--panel);display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line2)}
+.so-dsech .so-sday{font-weight:600;font-size:14px;color:var(--text);padding:0}.so-dsech .tz{font-weight:500;color:var(--muted);font-size:12.5px}
+.so-dsech .cnt{font-size:12.5px;color:var(--muted);font-weight:500}
+.so-dsech button{height:30px;padding:0 10px;font-size:12.5px;margin-left:auto}
+.so-set{display:flex;flex-direction:column;gap:12px}
+.so-seth{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.so-seth .l{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:min(560px,100%);flex:1}
+.so-seth .l>*{flex:none}.so-seth .l>.t{flex:0 1 auto;min-width:120px}
+.so-seth .t{font-size:13.5px;font-weight:600;color:var(--text);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-seth .w{font-size:12.5px;font-weight:500;color:var(--text2)}.so-seth .w .mac{color:var(--muted)}
+.so-seth .cl{display:inline-flex;gap:4px}.so-seth .n{font-size:12.5px;color:var(--muted);font-weight:500}
+.so-seth .r{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.so-seth .r button{height:30px;padding:0 10px;font-size:12.5px}
+.so-seth button.icon{width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.so-seth button.icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.so-seth button.appr.on{background:var(--ok-bg);color:var(--ok-text);box-shadow:none}
+.so-seth .pr{flex-basis:100%;font-size:12px;font-weight:500;color:var(--bad-text);background:var(--bad-bg);border-radius:var(--r-sm);padding:6px 8px}
+.so-fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:16px}
+.so-fgrid .so-fc{width:auto;min-width:0;display:flex;flex-direction:column;gap:6px;border-radius:var(--r-xl)}
+.so-fc .so-ph.mini{--w:100%}
+.so-fc.sel .so-phs{box-shadow:0 0 0 3px var(--accent),var(--sh-pop)}
+.so-fcl{display:flex;align-items:center;gap:6px;min-height:24px;font-size:12px;color:var(--muted);font-weight:500}
+.so-fcl .dot{flex:none;width:8px;height:8px;border-radius:50%}.so-fcl .dot.bad{background:var(--bad)}.so-fcl .dot.warn{background:var(--warn-dot)}
+.so-fcl .chip{border:0;cursor:pointer;height:24px;padding:0 9px;border-radius:var(--r-pill);background:var(--accent-bg);color:var(--accent);font-size:11.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:none}
+.so-fcl .add{height:24px;padding:0 8px;font-size:11.5px;margin-left:auto}
+.so-stp{position:sticky;top:calc(var(--sth,0px) + 16px);max-height:calc(100vh - var(--sth,0px) - 230px);min-height:260px;overflow:auto;background:var(--head);border-radius:var(--r-lg);margin-top:16px}
+.so-stpi{padding:16px;display:flex;flex-direction:column;gap:12px}
+.so-stpi h3{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+.so-stpi .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.so-stpi .hd>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.so-stpi .hd b{font-size:13.5px;color:var(--text);font-weight:600}
+.so-stpi .hd .close,.so-stpi .nav button{height:28px;padding:0 9px;font-size:12px}
+.so-stpi .nav{display:flex;justify-content:space-between}
+.so-stpi .days{display:flex;gap:6px;flex-wrap:wrap}.so-stpi .days button{height:28px;padding:0 10px;font-size:12px;background:var(--panel);box-shadow:var(--sh-1)}
+.so-stpi .so-lp{margin-top:0;background:var(--panel)}
+.so-ph.selv{--w:210px;margin:0 auto}
+@media (max-width:1100px){.so-stw{grid-template-columns:minmax(0,1fr)}.so-stp{position:static;max-height:none}}
 .so-frames{display:flex;gap:12px;align-items:flex-start}
-.so-fc{flex:none;width:200px}
 .so-ph.sm{--w:200px}.so-ph.sm .acct{font-size:11px}.so-ph.sm .stk{height:30px;font-size:12px;padding:0 10px 0 8px}
-.so-fc .so-lp{padding:8px 10px;font-size:12px}.so-fc .so-lp .row{flex-wrap:wrap}.so-fc .so-lp .row input{flex-basis:100%}.so-fc .so-lp .hd button{padding:0 8px}
 .so-play{display:flex;justify-content:center}
 .so-slpos{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}.so-slpos legend{font-size:11.5px;font-weight:600;color:var(--muted);padding:0;margin-bottom:4px}
 .so-slpos label{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:500;color:var(--text)}
-.so-sty-wrap{padding:6px 18px 24px;display:flex;flex-wrap:wrap;gap:8px 28px;align-items:flex-start}
-.so-sgroup{display:flex;flex-direction:column}
 .so-stbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 18px;margin:0 0 4px;background:var(--panel);border-bottom:1px solid var(--line2)}
 .so-stbar .cnt{font-size:13px;font-weight:600;color:var(--text);margin-right:auto}
 .so-stbar input[type=search]{width:200px}
-.so-sday{font-weight:600;font-size:14px;color:var(--text);padding:12px 0 10px}
-.so-sgrid{display:flex;gap:22px;flex-wrap:wrap;align-items:flex-start}
-.so-sc{width:270px;display:flex;flex-direction:column;gap:8px}
-.so-sc .t{font-weight:600;font-size:14px;line-height:1.35;color:var(--text);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.so-sc .w{font-size:12.5px;font-weight:500;color:var(--text2)}
-.so-sc .w .mac{color:var(--muted)}
-.so-sc .cl{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .so-ci{display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;border-radius:var(--r-xs);font-size:10.5px;font-weight:700;color:var(--on-accent)}
 .so-ci.instagram{background:var(--ch-ig)}.so-ci.facebook{background:var(--ch-fb)}.so-ci.linkedin{background:var(--ch-li)}
 .so-st.approved{background:var(--ok-bg);color:var(--ok-text)}
-.so-sc .pr{font-size:12px;font-weight:500;color:var(--bad-text);background:var(--bad-bg);border-radius:var(--r-sm);padding:6px 8px}
-.so-sc label{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
-.so-sc label input{width:100%;margin-top:3px}
-.so-sc .b{display:flex;gap:6px;flex-wrap:wrap}.so-sc .b button{height:30px;padding:0 11px;font-size:12.5px}
-.so-sc .b button.on{background:var(--ok-bg);color:var(--ok-text);box-shadow:none}
 `;
 
 const pad = n => String(n).padStart(2, "0");
@@ -774,7 +791,7 @@ function phoneHTML(p, key, o){
   const media = !f ? `<div class="none">No frames yet</div>` : f.kind === "image" ? `<img src="${esc(mediaUrl(f.media_id))}" alt="Frame ${st.i + 1}">`
     : `<video src="${esc(mediaUrl(f.media_id))}" muted playsinline preload="metadata" ${st.play ? "autoplay" : ""}></video>`;
   const one = o.single != null;
-  return `<div class="so-ph ${o.big ? "big" : ""} ${one ? "sm" : ""}" data-ph="${esc(key)}" tabindex="0" role="group" aria-roledescription="story preview"
+  return `<div class="so-ph ${o.big ? "big" : ""} ${one ? "sm" : ""} ${o.mini ? "mini" : ""} ${o.pane ? "selv" : ""}" data-ph="${esc(key)}" tabindex="0" role="group" aria-roledescription="story preview"
       aria-label="${esc((p.title || "Story set") + `: frame ${st.i + 1} of ${m.length}.` + (one ? "" : " Left and right arrow keys change the frame."))}">
     <div class="so-phs">${media}
       <div class="bars" aria-hidden="true">${m.map((_, j) => `<span class="${j < st.i ? "done" : j === st.i ? "cur" + (st.play ? " run" : "") : ""}"><i></i></span>`).join("")}</div>
@@ -787,8 +804,8 @@ function phoneHTML(p, key, o){
       <button class="nav next" data-phnav="1" aria-label="Next frame" ${st.i < m.length - 1 ? "" : "disabled"}>›</button>`}
       ${m.length ? `<span class="fno">${st.i + 1}/${m.length}${onLink ? " · link" : ""}</span>` : ""}
       ${!one && (m.length > 1 || (f && f.kind === "video")) ? `<button class="play" data-phplay aria-pressed="${st.play}" aria-label="${st.play ? "Pause" : "Play"} the story">${st.play ? "Pause" : "Play"}</button>` : ""}
-    </div>${onLink ? `<div class="so-phf"><span data-phpos>${esc(posShort(x, y))}</span>${o.edit ? `<button data-phcentre aria-label="Centre the link sticker horizontally" ${x === 0.5 ? "disabled" : ""}>Centre horizontally</button>` : ""}</div>` : ""}
-    <div class="so-phw ${soft ? "soft" : ""}" data-phw role="status">${esc(zm)}</div></div>`;
+    </div>${onLink && !o.mini ? `<div class="so-phf"><span data-phpos>${esc(posShort(x, y))}</span>${o.edit ? `<button data-phcentre aria-label="Centre the link sticker horizontally" ${x === 0.5 ? "disabled" : ""}>Centre horizontally</button>` : ""}</div>` : ""}
+    ${o.mini ? `<div data-phw hidden></div>` : `<div class="so-phw ${soft ? "soft" : ""}" data-phw role="status">${esc(zm)}</div>`}</div>`;
 }
 // o: {get() -> the post, edit (stickers can be dragged), big, onMove(frame, x, y), onFrame(frame) after each draw}
 function mountPhone(box, key, o){
@@ -803,7 +820,7 @@ function mountPhone(box, key, o){
   let moved = false;
   stage.onclick = e => {
     if (moved){ moved = false; return }
-    if (o.single != null) return;
+    if (o.single != null){ if (o.onTap && !e.target.closest("[data-phcentre]")) o.onTap(); return }
     const nav = e.target.closest("[data-phnav]"), play = e.target.closest("[data-phplay]");
     if (play){ PH[key].play = !PH[key].play; if (PH[key].play && PH[key].i >= (o.get().media || []).length - 1 && (o.get().media || []).length > 1) PH[key].i = 0; mountPhone(box, key, o); return }
     if (nav) return go(+nav.dataset.phnav);
@@ -1143,13 +1160,18 @@ function drawStories(){
       <select id="soStF" aria-label="Status">${[["all", "All statuses"], ["draft", "Draft"], ["approved", "Approved"], ["waiting", "Waiting for Business Suite"], ["scheduled", "Scheduled in Business Suite"], ["failed", "Failed"]].map(([v, t]) => `<option value="${v}" ${sf === v ? "selected" : ""}>${t}</option>`).join("")}</select>
       <input type="search" id="soStQ" placeholder="Search titles, e.g. Flash Sale" aria-label="Search story set titles" value="${esc(sq)}">
       <button class="primary" id="soStSend" ${ready.length ? "" : "disabled"} title="${ready.length ? "Sends every approved story set whose checks pass" : "Press Approve under a story set first: only approved sets go to Business Suite"}">${ready.length ? `Send approved to Business Suite (${ready.length})` : "Approve a story set to send it"}</button></div>
-    <div class="so-sty-days">${groups.map(([k, ps], gi) => `<section class="so-dsec" aria-label="${esc(k)}"><div class="so-dsech"><span class="so-sday">${esc(k)}${k !== "No time yet" ? ` <span class="hint" style="margin:0;font-weight:500">(${esc(tzCity(tz))} time)</span>` : ""}</span>
-        <span class="hint" style="margin:0">${ps.length} set${ps.length === 1 ? "" : "s"} · ${ps.reduce((a, p) => a + (p.media || []).length, 0)} posts</span>
-        <button data-daylink="${gi}" title="Put one link on every frame of every story set this day">Same link on all posts this day ...</button></div>
-      <div class="so-drow">${ps.map(setHTML).join("")}</div></section>`).join("") || `<div class="empty">No story sets${sq || sf !== "all" ? " with these filters" : sr === "upcoming" ? " from today on" : ""}. Make one with New post, post type Story.</div>`}</div>`;
+    <div class="so-stw"><div class="so-stl">${groups.map(([k, ps], gi) => `<section class="so-dsec" aria-label="${esc(k)}"><div class="so-dsech">
+        <span class="so-sday">${esc(k)}${k !== "No time yet" ? ` <span class="tz">(${esc(tzCity(tz))} time)</span>` : ""}</span>
+        <span class="cnt">${ps.length} set${ps.length === 1 ? "" : "s"} · ${ps.reduce((a, p) => a + (p.media || []).length, 0)} posts</span>
+        <button class="ghost" data-daylink="${gi}" title="Put one link on every frame of every story set this day">Same link on all posts this day ...</button></div>
+      ${ps.map(setHTML).join("")}</section>`).join("") || `<div class="empty">No story sets${sq || sf !== "all" ? " with these filters" : sr === "upcoming" ? " from today on" : ""}. Make one with New post, post type Story.</div>`}</div>
+      <aside class="so-stp" id="soStP" aria-label="Selected post"></aside></div>`;
+  const bar = main.querySelector(".so-stbar"); main.style.setProperty("--sth", (bar ? bar.offsetHeight : 0) + "px");
+  SO.stDays = groups;
+  if (SO.sel && !list.some(p => p.id === SO.sel.id)) SO.sel = null;
   for (const p of list) mountSet(p.id);
-  main.querySelectorAll("[data-daylink]").forEach(b => b.onclick = () => { const ps = groups[+b.dataset.daylink][1];
-    sameLinkDialog(ps.map(p => p.id), `every story set on ${groups[+b.dataset.daylink][0]}`) });
+  drawSel();
+  main.querySelectorAll("[data-daylink]").forEach(b => b.onclick = () => dayLink(+b.dataset.daylink));
   const q = id => main.querySelector(id);
   q("#soStRange").onchange = e => { SO.sr = e.target.value; drawStories() };
   q("#soStF").onchange = e => { SO.sf = e.target.value; drawStories() };
@@ -1159,31 +1181,51 @@ function drawStories(){
 }
 const sget = id => (SO.state.posts || []).find(p => p.id === id);
 // one story set: a header, then each frame as its own story post card (each frame goes out as its own story)
+const dayLink = gi => { const g = (SO.stDays || [])[gi]; if (g) sameLinkDialog(g[1].map(p => p.id), `every story set on ${g[0]}`) };
+// the checks that belong to one frame ("Story frame 3: ...", "Story link (frame 3): ...") -> {problems, warnings}
+function frameChecks(p, i){
+  const mine = x => new RegExp(`frame ${i + 1}\\b`).test(x) && /^Story (frame|link)/.test(x);
+  return {problems: ((p.check || {}).problems || []).filter(mine), warnings: ((p.check || {}).warnings || []).filter(mine)};
+}
+const setLevel = p => ((p.check || {}).problems || []).filter(x => !/^Story (frame|link \(frame)/.test(x));
+const isSel = (id, i) => SO.sel && SO.sel.id === id && SO.sel.i === i;
+// one story set: a one-line header, then each frame as its own story post card (each frame goes out as its own story)
 function setHTML(p){
-  return `<div class="so-set" data-set="${esc(p.id)}"><div class="so-sc so-seth" data-sethd></div>
-    <div class="so-frames">${(p.media || []).map((_, i) => `<div class="so-fc" data-fc="${i}"><div data-phbox></div><div data-lpbox></div></div>`).join("") || `<div class="hint">No frames yet: open it in the editor.</div>`}</div></div>`;
+  return `<div class="so-set" data-set="${esc(p.id)}"><div class="so-seth" data-sethd></div>
+    <div class="so-fgrid">${(p.media || []).map((_, i) => `<div class="so-fc ${isSel(p.id, i) ? "sel" : ""}" data-fc="${i}"><div data-phbox></div><div class="so-fcl" data-fcl></div></div>`).join("") || `<div class="hint">No frames yet: open it in the editor.</div>`}</div></div>`;
 }
 function dynHTML(p){
-  const probs = (p.check && p.check.problems) || [], ro = stLocked(p), ap = approved(p);
-  return `<div class="t" title="${esc(p.title || "Story set")}">${esc(p.title || "Story set")}</div>
-    <div class="w">${bothTimes(p.when, true)}</div>
-    <div class="cl">${(p.channels || []).map(c => `<span class="so-ci ${esc(c)}" title="${esc(CH[c])}" aria-label="${esc(CH[c])}">${c === "instagram" ? "IG" : c === "facebook" ? "FB" : "LI"}</span>`).join("")}${storyChip(p)}<span class="hint" style="margin:0">${(p.media || []).length} posts</span></div>
-    ${probs.map(x => `<div class="pr">${esc(x)}</div>`).join("")}
-    ${Object.values(p.results || {}).filter(r => r.status === "bs_failed" && r.error).map(r => `<div class="pr">Business Suite: ${esc(r.error)}</div>`).join("")}
-    <div class="b"><button data-scappr class="${ap ? "on" : ""}" aria-pressed="${ap}" ${ro ? "disabled" : ""} title="${ap ? "Approved by you: click to take the approval back" : "The links are on the right designs: approve it"}">${ap ? "Approved" : "Approve"}</button>
-      <button data-scopen>Open in editor</button><button data-scplay ${(p.media || []).length ? "" : "disabled"} aria-label="Play ${esc(p.title || "the story set")} as a story">Play</button>
-      ${ro ? "" : `<button data-scsame title="Put one link on every frame of this set">Same link on all frames ...</button>`}</div>`;
+  const ro = stLocked(p), ap = approved(p), st = storyState(p), chip = ["waiting", "scheduled", "failed"].includes(st) ? storyChip(p) : "";
+  const lv = setLevel(p);
+  return `<div class="l"><b class="t" title="${esc(p.title || "Story set")}">${esc(p.title || "Story set")}</b>
+      <span class="w">${bothTimes(p.when, true)}</span>
+      <span class="cl">${(p.channels || []).map(c => `<span class="so-ci ${esc(c)}" title="${esc(CH[c])}" aria-label="${esc(CH[c])}">${c === "instagram" ? "IG" : c === "facebook" ? "FB" : "LI"}</span>`).join("")}</span>
+      <span class="n">${(p.media || []).length} posts</span>${chip}</div>
+    <div class="r"><button data-scappr class="appr ${ap ? "on" : ""}" aria-pressed="${ap}" ${ro ? "disabled" : ""} title="${ap ? "Approved by you: click to take the approval back" : "The links are on the right designs: approve it"}">${ap ? "Approved" : "Approve"}</button>
+      <button class="ghost" data-scplay ${(p.media || []).length ? "" : "disabled"} aria-label="Play ${esc(p.title || "the story set")} as a story">Play</button>
+      ${ro ? "" : `<button class="ghost" data-scsame title="Put one link on every frame of this set">Same link on all frames</button>`}
+      <button class="ghost icon" data-scopen title="Open in editor" aria-label="Open ${esc(p.title || "the story set")} in the editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button></div>
+    ${lv.length || Object.values(p.results || {}).some(r => r.status === "bs_failed" && r.error) ? `<div class="pr">${esc([...lv, ...Object.values(p.results || {}).filter(r => r.status === "bs_failed" && r.error).map(r => "Business Suite: " + r.error)].join(" · "))}</div>` : ""}`;
+}
+function lineHTML(p, i){
+  const l = linkAt(p, i), c = frameChecks(p, i), dot = c.problems.length ? "bad" : c.warnings.length ? "warn" : "";
+  const tip = [...c.problems, ...c.warnings].join("\n");
+  return `${dot ? `<span class="dot ${dot}" title="${esc(tip)}" aria-label="${esc(tip)}"></span>` : ""}${l
+    ? `<button class="chip" data-fcsel title="${esc(l.url || "No URL yet")}">${esc(linkLabel(l))}</button>`
+    : `<span class="no">No link</span>${stLocked(p) ? "" : `<button class="add" data-fcadd aria-label="Add a link to frame ${i + 1}">+ Add</button>`}`}`;
 }
 function mountSet(id){
   const el = [...document.querySelectorAll("[data-set]")].find(x => x.dataset.set === id); if (!el || !sget(id)) return;
   const hd = el.querySelector("[data-sethd]");
-  const dyn = () => { hd.innerHTML = dynHTML(sget(id)); wireDyn() };
   const card = i => el.querySelector(`[data-fc="${i}"]`);
-  const panel = i => { const b = card(i).querySelector("[data-lpbox]"), cur = sget(id); b.innerHTML = linkPanelHTML(cur, i, stLocked(cur));
-    wireLinkPanel(b, () => sget(id), i, kind => { phone(i); if (kind === "set") panel(i); saveCard(id, dyn) }) };
-  const phone = i => mountPhone(card(i).querySelector("[data-phbox]"), `fr:${id}:${i}`, {get: () => sget(id), edit: !stLocked(sget(id)), single: i,
-    onMove: (fi, x, y) => { setLink(sget(id), fi, {x, y}); phone(fi); saveCard(id, dyn) }});
-  function wireDyn(){
+  const line = i => { const c = card(i).querySelector("[data-fcl]"); c.innerHTML = lineHTML(sget(id), i);
+    const sel = c.querySelector("[data-fcsel]"); if (sel) sel.onclick = () => select(id, i);
+    const add = c.querySelector("[data-fcadd]"); if (add) add.onclick = () => { setLink(sget(id), i, {}); phone(i); line(i); select(id, i); saveCard(id, refresh) } };
+  const phone = i => mountPhone(card(i).querySelector("[data-phbox]"), `fr:${id}:${i}`, {get: () => sget(id), edit: !stLocked(sget(id)), single: i, mini: true,
+    onTap: () => select(id, i),
+    onMove: (fi, x, y) => { setLink(sget(id), fi, {x, y}); phone(fi); if (isSel(id, fi)) drawSel(); saveCard(id, refresh) }});
+  function refresh(){ dyn(); (sget(id).media || []).forEach((_, i) => line(i)); if (SO.sel && SO.sel.id === id) drawSel(true) }
+  function dyn(){ hd.innerHTML = dynHTML(sget(id));
     hd.querySelector("[data-scopen]").onclick = () => openPost(id);
     hd.querySelector("[data-scplay]").onclick = () => playSet(id);
     const same = hd.querySelector("[data-scsame]"); if (same) same.onclick = () => sameLinkDialog([id], "this story set");
@@ -1191,10 +1233,46 @@ function mountSet(id){
       try { const r = await sapi(approved(sget(id)) ? "unapprove" : "approve", {id, pressed: "user"}); putPost(r); dyn(); storyCounts() }
       catch(err) { b.disabled = false; toast(err.message) } };
   }
-  (sget(id).media || []).forEach((_, i) => { phone(i); panel(i) });
+  (SO.stMount = SO.stMount || {})[id] = {phone, line, refresh};
+  (sget(id).media || []).forEach((_, i) => { phone(i); line(i) });
   dyn();
 }
-// Play: the whole set as a story, in a dialog (the same phone component, stepping through the frames)
+function select(id, i){
+  document.querySelectorAll(".so-fc.sel").forEach(x => x.classList.remove("sel"));
+  SO.sel = {id, i};
+  const el = [...document.querySelectorAll("[data-set]")].find(x => x.dataset.set === id), c = el && el.querySelector(`[data-fc="${i}"]`);
+  if (c) c.classList.add("sel");
+  drawSel();
+}
+// the Selected post panel: that frame large, with every link control. Nothing selected: what to do, and the days' Same link
+function drawSel(checksOnly){
+  const box = document.getElementById("soStP"); if (!box) return;
+  const sel = SO.sel, p = sel && sget(sel.id);
+  if (!p){
+    box.innerHTML = `<div class="so-stpi"><h3>Selected post</h3><p class="hint" style="margin:0 0 12px">Click a post to check it here, large: step through its link, fix the URL and the sticker text, drag the sticker. Each frame is its own story on Instagram and can have one link.</p>
+      <p class="hint" style="margin:0 0 12px">When a set looks right, press <b>Approve</b> on its line, then <b>Send approved to Business Suite</b> at the top.</p>
+      ${(SO.stDays || []).length ? `<p class="hint" style="margin:0">Same link on all posts of a day:</p><div class="days">${SO.stDays.map(([k, ps], gi) => `<button class="ghost" data-seldl="${gi}" title="Same link on all posts this day">${esc(ps[0].when ? new Date(ps[0].when).toLocaleDateString("en-GB", {timeZone: ptz(), weekday: "short", day: "numeric", month: "short"}) : "No time yet")}</button>`).join("")}</div>` : ""}</div>`;
+    box.querySelectorAll("[data-seldl]").forEach(b => b.onclick = () => dayLink(+b.dataset.seldl));
+    return;
+  }
+  const i = sel.i, n = (p.media || []).length, ro = stLocked(p), c = frameChecks(p, i);
+  const checks = `${c.problems.map(x => `<div class="so-prob">${esc(x)}</div>`).join("")}${c.warnings.map(x => `<div class="so-warn">${esc(x)}</div>`).join("")}`;
+  if (checksOnly && box.querySelector("[data-selchk]")){ box.querySelector("[data-selchk]").innerHTML = checks; return }
+  box.innerHTML = `<div class="so-stpi"><div class="hd"><div><b>${esc(p.title || "Story set")}</b><span class="hint" style="margin:0">Frame ${i + 1} of ${n} · ${esc(bothTimes(p.when))}</span></div>
+      <button class="ghost close" data-selx aria-label="Close the selected post">Close</button></div>
+    <div class="nav"><button class="ghost" data-selp ${i ? "" : "disabled"} aria-label="Previous frame">‹ Frame ${i}</button><button class="ghost" data-seln ${i < n - 1 ? "" : "disabled"} aria-label="Next frame">Frame ${i + 2} ›</button></div>
+    <div data-lpbox></div><div data-selchk>${checks}</div><div data-phbox></div></div>`;
+  const phone = () => mountPhone(box.querySelector("[data-phbox]"), `sel:${p.id}:${i}`, {get: () => sget(sel.id), edit: !ro, single: i, pane: true,
+    onMove: (fi, x, y) => { setLink(sget(sel.id), fi, {x, y}); phone(); other(fi); saveCard(sel.id, after) }});
+  const other = fi => { const m = (SO.stMount || {})[sel.id]; if (m){ m.phone(fi); m.line(fi) } };
+  const after = () => { const m = (SO.stMount || {})[sel.id]; if (m) m.refresh(); else drawSel(true) };
+  const panel = () => { const b = box.querySelector("[data-lpbox]"), cur = sget(sel.id); b.innerHTML = linkPanelHTML(cur, i, stLocked(cur));
+    wireLinkPanel(b, () => sget(sel.id), i, kind => { phone(); other(i); if (kind === "set") panel(); saveCard(sel.id, after) }) };
+  phone(); panel();
+  box.querySelector("[data-selx]").onclick = () => { SO.sel = null; document.querySelectorAll(".so-fc.sel").forEach(x => x.classList.remove("sel")); drawSel() };
+  box.querySelector("[data-selp]").onclick = () => select(sel.id, i - 1);
+  box.querySelector("[data-seln]").onclick = () => select(sel.id, i + 1);
+}
 function playSet(id){
   const p = sget(id); if (!p) return;
   showDialog("Play: " + (p.title || "Story set"), `<div class="so-play" data-phbox></div><p class="hint" style="text-align:center;margin:8px 0 0">Click the left or right half, or use the arrow keys, to step through the frames.</p>`, [["Close", () => dlg.close()]]);

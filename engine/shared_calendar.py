@@ -130,6 +130,7 @@ def _social(start, end, owner):
         for ch in p.get("channels") or []:
             r = (p.get("results") or {}).get(ch) or {}
             st = r.get("status") or ""
+            st = {"bs_pending": "planned", "bs_scheduled": "scheduled", "bs_failed": "failed"}.get(st, st)  # story sets (Business Suite)
             if st in ("", "not_scheduled", "cancelled"):
                 st = "review" if p.get("approval") == "needed" else "planned"
             out.append({"key": f"social:{p['id']}:{ch}", "kind": "social", "id": p["id"], "channel": ch,

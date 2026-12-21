@@ -533,6 +533,7 @@ ACTIONS = {
     "/api/area/email/schedule": ("publish", "email", "scheduled an email campaign"),
     "/api/area/social/post_now": ("publish", "social", "posted on social media"),
     "/api/area/social/schedule": ("publish", "social", "scheduled a social post"),
+    "/api/area/social/send_to_bs": ("publish", "social", "sent a story set to Meta Business Suite"),
 }
 
 

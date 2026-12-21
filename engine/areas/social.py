@@ -10,6 +10,10 @@ Test mode: SOCIAL_FAKE_PUBLISH=1 makes every publisher a FakePublisher and the m
 Mac). SOCIAL_DIR=<folder> keeps SoMe data apart (tests and the test server).
 Scheduling: Facebook through Meta's own scheduling (10 min to 30 days ahead). Instagram and LinkedIn need the VPS publisher
 job (social_publisher.py), which is OFF until the user approves it . Nothing is copied to the VPS while off.
+Story sets (format "story", with a link sticker): never through the API. Send to Business Suite (the user's button) marks
+them "bs_pending"; a browser agent reads story_queue() (MCP social_story_queue), fills Meta Business Suite's story composer
+(docs/business-suite-stories.md) and reports back with story_mark() (MCP social_story_mark). Studio itself writes nothing
+to Meta for a story.
 """
 import datetime as dt
 import json
@@ -18,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from . import _social_checks as checks
 from . import _social_plan as plan
@@ -175,14 +180,26 @@ def link_check(url):
 def check(post, links=True):
     """The post's checks. Media facts are looked up once per check; a fully published post is history, so its media
     are not looked at again."""
-    facts = None if store.status(post) == "published" else media_facts(post)
+    facts = None if store.status(post) in ("published", "bs_scheduled") else media_facts(post)
     li = linkedin_connected() if "linkedin" in (post.get("channels") or []) else None
-    res = checks.check_post(post, store.caption_for, facts, link_check if links else None, linkedin_connected=li)
+    res = checks.check_post(post, store.caption_for, facts, link_check if links else None, linkedin_connected=li,
+                            when_check=bool(_story_open(post)) or not post.get("channels"))
     missing = [i + 1 for i, f in enumerate(facts or []) if f.get("missing")]
     if missing:
         res["problems"].append(f"media item(s) {', '.join(map(str, missing))} not found on this Mac: add the file again")
         res["ok"] = False
     return res
+
+
+def is_story(p):
+    return (p or {}).get("format") == "story"
+
+
+def _story_open(p, channels=None):
+    """A story set's channels that can still be sent to Business Suite (not waiting there or scheduled there)."""
+    res = p.get("results") or {}
+    return [c for c in (channels or p.get("channels") or []) if c in (p.get("channels") or [])
+            and (res.get(c) or {}).get("status") not in ("bs_pending", "bs_scheduled")]
 
 
 def _view(p, links=False):
@@ -323,7 +340,11 @@ def _block_checking(p, chs=None):
 
 def _editable(p):
     _block_checking(p)
-    busy = [c for c, r in (p.get("results") or {}).items() if r.get("status") in ("scheduled", "publishing")]
+    bs = [c for c, r in (p.get("results") or {}).items() if r.get("status") == "bs_scheduled"]
+    if bs:
+        raise ValueError("this story set is scheduled in Business Suite on " + ", ".join(store.CHANNEL_LABEL[c] for c in bs)
+                         + ": change or delete it there")
+    busy = [c for c, r in (p.get("results") or {}).items() if r.get("status") in ("scheduled", "publishing", "bs_pending")]
     if busy:
         raise ValueError("this post is scheduled on " + ", ".join(store.CHANNEL_LABEL[c] for c in busy) + ": cancel it first to edit it")
 
@@ -346,8 +367,16 @@ def save(body):
 
 def list_drafts():
     """For the MCP (lead adds the tool): every Studio post with status and checks. Read-only."""
-    return [{"id": p["id"], "title": p.get("title"), "channels": p.get("channels"), "when": p.get("when"), "status": store.status(p),
-             "caption": p.get("caption"), "captions": p.get("captions"), "problems": check(p, links=False)["problems"]} for p in store.posts()]
+    out = []
+    for p in store.posts():
+        row = {"id": p["id"], "title": p.get("title"), "format": p.get("format") or "text", "channels": p.get("channels"),
+               "when": p.get("when"), "status": store.status(p), "problems": check(p, links=False)["problems"]}
+        if is_story(p):
+            row.update(frames=len(p.get("media") or []), story_link=p.get("story_link"))
+        else:
+            row.update(caption=p.get("caption"), captions=p.get("captions"))
+        out.append(row)
+    return out
 
 
 def add_draft(change, by="claude"):
@@ -356,6 +385,14 @@ def add_draft(change, by="claude"):
     change = dict(change or {})
     for k in ("results", "move", "approved_by", "approved_at"):
         change.pop(k, None)
+    frames = change.pop("frames", None)
+    if frames is not None:  # a story set's frames, in order: paths on this Mac, https addresses or stored media
+        if not isinstance(frames, list):
+            raise ValueError("frames: a list of file paths on this Mac, https addresses or {media_id}")
+        change["media"] = [_frame_ref(x) for x in frames]
+        change.setdefault("format", "story")
+    if change.get("format") == "story" and "channels" not in change and not change.get("id"):
+        change["channels"] = list(store.STORY_CHANNELS)
     ap = change.pop("approval", None)
     if ap in ("needed", "needs_approval"):  # Claude may ask for approval, never give it or remove it
         change["approval"] = "needed"
@@ -371,12 +408,25 @@ def add_draft(change, by="claude"):
     return {"id": p["id"], "status": store.status(p), "check": check(p, links=False)}
 
 
+def _frame_ref(x):
+    """One story frame for add_draft: {media_id} already in Studio's media store, or a path / https address (stored)."""
+    if isinstance(x, dict) and x.get("media_id"):
+        return {"media_id": str(x["media_id"]), "kind": x.get("kind", "image"), "name": x.get("name", "")}
+    ref = x.get("path") or x.get("url") if isinstance(x, dict) else x
+    if not isinstance(ref, str) or not ref.strip():
+        raise ValueError("frames: each frame is a file path on this Mac, an https address or {media_id}")
+    return _resolve_media(ref.strip(), True)
+
+
 def delete_draft(body):
     store.remove(body["id"])
     return {"ok": True}
 
 
 VPS_NO_MOVE = "Posts queued on the VPS can't be moved. Cancel it, then schedule it again."
+STORY_NO_MOVE = ("This story set is with Business Suite, so it can't be moved here. Waiting: cancel it, change the time and "
+                 "send it again. Scheduled: change or delete it in Business Suite.")
+STORY_VIA_BS = "Stories go out through Meta Business Suite only: use Send to Business Suite"
 
 
 def _on_vps(p):
@@ -389,6 +439,8 @@ def move(body):
     _block_checking(p0)
     if _on_vps(p0):
         raise ValueError(VPS_NO_MOVE)
+    if any(r.get("status") in ("bs_pending", "bs_scheduled") for r in (p0.get("results") or {}).values()):
+        raise ValueError(STORY_NO_MOVE)
     done = [c for c, r in (p0.get("results") or {}).items() if (r or {}).get("status") == "published"]
     if done:  # C30: moving would shift only the channels not published yet; the post would no longer be one post
         raise ValueError("Part of this post is already published (" + ", ".join(store.CHANNEL_LABEL.get(c, c) for c in done)
@@ -602,6 +654,8 @@ def post_now(body):
 
     def go():
         p = store.get(body["id"])
+        if is_story(p):
+            raise ValueError(STORY_VIA_BS)
         _block_checking(p, body.get("channels") or p["channels"])
         stale = _team_recheck(body, p)
         if stale:
@@ -703,6 +757,8 @@ def schedule_preview(q):
     """For the Schedule dialog: the engine's own answer (schedule_plan) plus the shared calendar's clash warnings for
     the channels that can go (warnings only). Read-only: nothing is saved or sent."""
     p = store.get(q["id"])
+    if is_story(p):
+        raise ValueError(STORY_VIA_BS)
     chs = [x for x in str(q.get("channels") or "").split(",") if x in store.CHANNELS] or None
     pl = schedule_plan(p, chs)
     go = (pl["options"][0]["channels"] if pl["options"] else pl["channels"])
@@ -718,6 +774,8 @@ def schedule(body):
 
     def go():
         p = store.get(body["id"])
+        if is_story(p):
+            raise ValueError(STORY_VIA_BS)
         _block_checking(p, body.get("channels") or p["channels"])
         stale = _team_recheck(body, p)
         if stale:
@@ -780,6 +838,8 @@ def cancel(body):
     def go():
         p = store.get(body["id"])
         res_all = p.get("results") or {}
+        if any((r or {}).get("status") == "bs_pending" for r in res_all.values()):
+            return _cancel_bs(p, body.get("channels"))
         chs = [c for c in (body.get("channels") or p["channels"]) if (res_all.get(c) or {}).get("status") == "scheduled"]
         if not chs:
             raise ValueError("nothing is scheduled")
@@ -814,6 +874,148 @@ def cancel(body):
         p = store.get(p["id"])
         return {"ok": ok, "message": _message(out, "Cancelled"), "results": out, "post": _view(p)}
     return _guard(go)
+
+
+# ---------- story sets: Send to Business Suite (the user's button), the browser agent's queue ----------
+
+BS_VIA = "business_suite"
+STORY_W, STORY_H = checks.STORY_W, checks.STORY_H
+
+
+def story_plan(p, channels=None):
+    """What Send to Business Suite would do with this story set now. -> {when, channels, problems, warnings}."""
+    chs = _story_open(p, channels)
+    c = check(p)
+    probs = list(c["problems"])
+    if not chs:
+        probs.append("nothing to send: every ticked channel is already with Business Suite")
+    if p.get("move"):
+        probs.append("confirm or undo the calendar move first")
+    bad = [x for x in chs if x not in store.STORY_CHANNELS]
+    if bad and not any(x.startswith("LinkedIn") for x in probs):
+        probs.append("LinkedIn has no stories: untick LinkedIn")
+    return {"when": p.get("when") or "", "channels": chs, "problems": list(dict.fromkeys(probs)), "warnings": c["warnings"]}
+
+
+def send_to_bs(body):
+    """Send to Business Suite (the user's own button): check the story set, then mark each chosen channel "bs_pending"
+    (via business_suite, scheduled_for = the planned time) for the browser agent. Writes nothing to Meta."""
+    _pressed(body)
+
+    def go():
+        p = store.get(body["id"])
+        if not is_story(p):
+            raise ValueError("only story sets go to Business Suite: use Post now or Schedule for other posts")
+        _block_checking(p)
+        stale = _team_recheck(body, p)
+        if stale:
+            return stale
+        if approval_needed(p):
+            return _needs_approval(p)
+        pl = story_plan(p, body.get("channels"))
+        if pl["problems"]:
+            return {"ok": False, "message": "Not sent to Business Suite: fix the problems first.", "problems": pl["problems"],
+                    "post": _view(p)}
+        when = store.iso(store.parse_when(p["when"]))
+        at = store.iso(store.now())
+        res = {ch: {"status": "bs_pending", "via": BS_VIA, "scheduled_for": when, "error": "", "note": "", "at": at,
+                    "post_id": "", "url": ""} for ch in pl["channels"]}
+        p = _save_results(p["id"], res, lambda x: x.__setitem__("move", None))
+        names = " and ".join(store.CHANNEL_LABEL[c] for c in pl["channels"])
+        return {"ok": True, "results": res, "post": _view(p), "warnings": pl["warnings"],
+                "message": f"Sent to Business Suite for {names}, {fmt_when(when)} ({store.posting_tz_name()}). It waits there until the "
+                           "browser agent has scheduled it in Meta Business Suite. Nothing was posted."}
+    return _team(body, "Sent a story set to Business Suite", lambda: _guard(go))
+
+
+def _cancel_bs(p, channels=None):
+    """Cancel on a story set waiting for Business Suite: those channels go back to draft (nothing was made on Meta)."""
+    res_all = p.get("results") or {}
+    chs = [c for c in (channels or list(res_all)) if (res_all.get(c) or {}).get("status") == "bs_pending"]
+    if not chs:
+        raise ValueError("nothing is waiting for Business Suite")
+    out = {c: {**res_all[c], "status": "cancelled", "at": store.iso(store.now())} for c in chs}
+    p = _save_results(p["id"], out)
+    return {"ok": True, "message": "Back to draft: " + ", ".join(store.CHANNEL_LABEL[c] for c in chs)
+            + ". If the browser agent already started in Business Suite, check there.", "results": out, "post": _view(p)}
+
+
+def story_queue():
+    """For the browser agent (MCP social_story_queue): every story set with a channel waiting for Business Suite, with
+    what it needs to fill the story composer. Read-only."""
+    tz = store.posting_tz_name()
+    out = []
+    for p in store.posts():
+        if not is_story(p):
+            continue
+        res = p.get("results") or {}
+        chs = [c for c in p.get("channels") or [] if (res.get(c) or {}).get("status") == "bs_pending"]
+        if not chs:
+            continue
+        frames = []
+        for i, m in enumerate(p.get("media") or []):
+            try:
+                path, ext, kind = media_lookup(m["media_id"])
+                frames.append({"index": i, "path": str(Path(path).resolve()), "kind": kind, "ext": ext,
+                               "exists": Path(path).is_file()})
+            except (ValueError, KeyError, OSError) as ex:
+                frames.append({"index": i, "path": "", "kind": m.get("kind", "image"), "error": f"not found on this Mac: {ex}"})
+        when = store.parse_when((res.get(chs[0]) or {}).get("scheduled_for") or p.get("when"))
+        lk = p.get("story_link")
+        link = None
+        if lk and lk.get("url"):
+            fr = store.link_frame(p)
+            link = {"frame": fr, "frame_number": (fr + 1) if fr is not None else None, "url": lk["url"], "text": lk.get("text") or "",
+                    "x": lk["x"], "y": lk["y"], "pixel": {"x": round(lk["x"] * STORY_W), "y": round(lk["y"] * STORY_H),
+                                                          "frame_size": f"{STORY_W}x{STORY_H}"}}
+        out.append({"id": p["id"], "title": p.get("title") or "", "channels": chs,
+                    "planned": store.iso(when) if when else "", "time_zone": tz,
+                    "planned_local": f"{when.astimezone(store.posting_tz()):%Y-%m-%d %H:%M}" if when else "",
+                    "frames": frames, "story_link": link})
+    out.sort(key=lambda x: x["planned"] or "9999")
+    return {"stories": out, "playbook": "docs/business-suite-stories.md in the Marketing Studio repository",
+            "note": "Fill Meta Business Suite's story composer by hand in the browser, then call social_story_mark. "
+                    "Nothing here posts anything."}
+
+
+def story_mark(body, by="claude"):
+    """The browser agent's report (MCP social_story_mark): bs_pending -> bs_scheduled (with an optional note / screenshot
+    path) or bs_failed (the note is the error). Only moves bs_pending channels; never publishes anything.
+    body: {id, channel: facebook | instagram | "all", status: bs_scheduled | bs_failed, note, screenshot}"""
+    st = body.get("status")
+    if st not in ("bs_scheduled", "bs_failed"):
+        raise ValueError('status must be "bs_scheduled" or "bs_failed"')
+    ch = body.get("channel") or "all"
+    if ch != "all" and ch not in store.STORY_CHANNELS:
+        raise ValueError('channel must be "instagram", "facebook" or "all"')
+    note = str(body.get("note") or "").strip()[:500]
+    if st == "bs_failed" and not note:
+        raise ValueError("say what went wrong in note")
+    shot = str(body.get("screenshot") or "").strip()[:500]
+    done = []
+
+    def upd(p):
+        if not is_story(p):
+            raise ValueError("this post is not a story set")
+        res = p.setdefault("results", {})
+        chs = [c for c in res if res[c].get("status") == "bs_pending"] if ch == "all" else [ch]
+        bad = [c for c in chs if (res.get(c) or {}).get("status") != "bs_pending"]
+        if bad or not chs:
+            raise ValueError("only story sets waiting for Business Suite (bs_pending) can be marked; "
+                             + (", ".join(f"{store.CHANNEL_LABEL[c]} is {(res.get(c) or {}).get('status') or 'draft'}" for c in bad)
+                                or "nothing is waiting"))
+        at = store.iso(store.now())
+        for c in chs:
+            r = {**res[c], "status": st, "at": at, "note": note if st == "bs_scheduled" else "", "by": by}
+            r["error"] = note if st == "bs_failed" else ""
+            if shot:
+                r["screenshot"] = shot
+            res[c] = r
+            done.append(c)
+    p = store.update(str(body.get("id") or ""), upd)
+    return {"ok": True, "id": p["id"], "channels": done, "status": store.status(p),
+            "message": f"Marked {', '.join(store.CHANNEL_LABEL[c] for c in done)} as "
+                       + ("scheduled in Business Suite." if st == "bs_scheduled" else "failed in Business Suite.")}
 
 
 def delete_post(body):
@@ -1418,7 +1620,7 @@ POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move"
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
         "approve": approve, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
         "library_save": library_save, "library_remove": library_remove, "autolist_fill": autolist_fill, "report": report,
-        "test_tick": test_tick, "check_again": check_again,
+        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs,
         "check": lambda b: check(store.get(b["id"]) if b.get("id") and not b.get("post") else {**store.blank(), **store.clean(b.get("post") or {})})}
 
 

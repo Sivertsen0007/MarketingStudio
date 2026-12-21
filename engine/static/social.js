@@ -941,5 +941,35 @@ async function loadLibrary(){
 }
 
 window.AREAS = window.AREAS || {};
-window.AREAS.social = {label: "SoMe", render, open: (coll, id) => openPost(id)};  // [team live] open: jump to a post
+// Push live while in SoMe pushes only SoMe (never the Ads draft): pick which story sets go to Business Suite. The open one
+// is ticked; nothing else is. Each tick is the same Send to Business Suite as the editor button (pressed:"user").
+async function pushSome(){
+  await loadState();
+  const drafts = (SO.state.posts || []).filter(p => p.format === "story" && p.status === "draft");
+  const ready = drafts.filter(p => p.when && p.check && p.check.ok), blocked = drafts.filter(p => !ready.includes(p));
+  const open = SO.post && SO.post.id;
+  const note = `<p class="hint">Push live here only pushes SoMe. The Ads draft is not touched: open Ads to push it. Feed posts use Schedule or Post now in the post.</p>`;
+  const bl = blocked.length ? `<p class="hint">Not ready (fix in the post first):</p>${blocked.map(p => `<div class="so-warn">${esc(p.title || "Story set")}: ${esc(((p.check && p.check.problems) || []).join("; ") || "no planned time")}</div>`).join("")}` : "";
+  if (!ready.length) return showDialog("Push SoMe", `<p>No story sets are ready to send.</p>${bl}${note}`, [["Close", () => dlg.close()]]);
+  const tz = ptz();
+  const rows = ready.map(p => `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pid="${esc(p.id)}" ${p.id === open || (!open && ready.length === 1) ? "checked" : ""}>
+    <span><b>${esc(p.title || "Story set")}</b><br><span class="hint" style="margin:0">${(p.media || []).length} frames · ${esc((p.channels || []).map(c => CH[c]).join(" and "))} · ${esc(zoneTime(p.when, tz))} (${esc(tz)})${p.story_link && p.story_link.url ? " · link: " + esc(p.story_link.text || p.story_link.url) : " · no link"}</span></span></label>`).join("");
+  showDialog("Push SoMe: send story sets to Business Suite", `<p>Tick what goes out now. Each one is marked <b>Waiting for Business Suite</b>; the browser agent schedules it there. Nothing is sent to Meta from Studio.</p>${rows}${bl}${note}`,
+    [["Back", () => dlg.close()], ["Send to Business Suite", async () => {
+      const ids = [...document.querySelectorAll("#dlgB [data-pid]:checked")].map(x => x.dataset.pid);
+      if (!ids.length) return toast("Tick at least one story set");
+      const out = [];
+      for (const id of ids){
+        try { out.push([id, await sapi("send_to_bs", {id, pressed: "user", ...teamExtra()})]) }
+        catch(e) { out.push([id, {ok: false, message: e.message}]) }
+      }
+      const name = id => (ready.find(p => p.id === id) || {}).title || id;
+      showDialog("Push SoMe", out.map(([id, r]) => `<div class="${r.ok ? "so-okk" : "so-prob"}"><b>${esc(name(id))}</b>: ${esc(r.ok ? "sent to Business Suite" : (r.message || "not sent"))}${(r.problems || []).map(x => `<br>${esc(x)}`).join("")}</div>`).join(""), [["Close", () => dlg.close()]]);
+      await loadState();
+      if (open){ const np = (SO.state.posts || []).find(p => p.id === open); if (np) SO.post = np }
+      draw(); if (SO.post && typeof drawEditor === "function") drawEditor();
+    }, "live"]]);
+}
+
+window.AREAS.social = {label: "SoMe", render, push: pushSome, open: (coll, id) => openPost(id)};  // [team live] open: jump to a post
 })();

@@ -177,12 +177,12 @@ class StoryChecks(unittest.TestCase):
 
     def test_link_sticker(self):
         for lk, why in (({"url": "http://example.com"}, "https://"), ({"url": "https://"}, "https://"), ({"url": ""}, "add the URL"),
-                        ({"text": "x" * 26}, "26 characters"), ({"x": 0.02}, "off the side"), ({"y": 0.96}, "reply bar"),
+                        ({"text": "x" * 26}, "26 characters"), ({"x": 0.02}, "off the side"), ({"y": 0.88}, "bottom bar"),
                         ({"y": 0.05}, "progress bar"), ({"x": 0.97}, "off the side"), ({"frame": 5}, "frame 6 does not exist")):
             r = run(story(story_link={**LINK, **lk}))
             self.assertTrue(any(why in x for x in r["problems"]), (lk, r["problems"]))
-        self.assertTrue(run(story(story_link={**LINK, "text": "x" * 25, "x": 0.06, "y": 0.84}))["ok"])
-        for lk, why in (({"y": 0.9}, "reply bar"), ({"y": 0.94}, "reply bar"), ({"y": 0.1}, "progress bar"), ({"x": 0.05}, "edge")):
+        self.assertTrue(run(story(story_link={**LINK, "text": "x" * 25, "x": 0.06, "y": 0.78}))["ok"])
+        for lk, why in (({"y": 0.8}, "bottom bar"), ({"y": 0.82}, "bottom bar"), ({"y": 0.1}, "progress bar"), ({"x": 0.05}, "edge")):
             r = run(story(story_link={**LINK, **lk}))  # between the limits: a warning only, never a problem
             self.assertTrue(r["ok"], (lk, r["problems"]))
             self.assertTrue(any(why in x for x in r["warnings"]), (lk, r["warnings"]))
@@ -199,14 +199,14 @@ class StoryChecks(unittest.TestCase):
 
     def test_checks_per_link(self):
         three = [{"media_id": str(i)} for i in range(3)]
-        good = {"url": "https://www.masterliveaboards.com/a/", "text": "See this trip", "x": 0.5, "y": 0.85}
+        good = {"url": "https://www.masterliveaboards.com/a/", "text": "See this trip", "x": 0.5, "y": 0.75}
         r = run(story(media=three, story_links=[{**good, "frame": 0}, {**good, "frame": 2, "url": "http://bad"}]))
         self.assertEqual([x for x in r["problems"] if "Story link" in x], ["Story link (frame 3): http://bad must be a full https:// address"])
         self.assertFalse(any("no link sticker" in x for x in r["warnings"]))  # a frame has a link: no warning
         r = run(story(media=three, story_links=[{**good, "frame": 1, "url": ""}]))  # added, URL not filled in yet
         self.assertIn("Story link (frame 2): add the URL, or remove the link", r["problems"])
         r = run(story(media=three, story_links=[{**good, "frame": 0, "y": 0.97}, {**good, "frame": 1, "x": 0.02}]))
-        self.assertTrue(any(x.startswith("Story link (frame 1)") and "reply bar" in x for x in r["problems"]))
+        self.assertTrue(any(x.startswith("Story link (frame 1)") and "bottom bar" in x for x in r["problems"]))
         self.assertTrue(any(x.startswith("Story link (frame 2)") and "off the side" in x for x in r["problems"]))
         import re
         with mock.patch.object(checks, "_rules", return_value=[("block", re.compile("guarantee", re.I), "no promises")]):
@@ -352,11 +352,11 @@ class SendToBusinessSuite(unittest.TestCase):
         self.assertEqual((lk["x"], lk["y"], lk["text"], lk["frame"]), (0.31, 0.62, "Go", 1))
         self.assertEqual((v["title"], len(v["media"]), v["format"]), ("Keep me", 2, "story"))
 
-    def test_near_reply_bar_still_sends(self):  # a warning never blocks Send to Business Suite
-        p = self.new(story_link={**LINK, "y": 0.9})
+    def test_near_bottom_bar_still_sends(self):  # a warning never blocks Send to Business Suite
+        p = self.new(story_link={**LINK, "y": 0.8})
         r = social.send_to_bs({"id": p["id"], "pressed": "user"})
         self.assertTrue(r["ok"], r)
-        self.assertTrue(any("reply bar" in x for x in r["warnings"]))
+        self.assertTrue(any("bottom bar" in x for x in r["warnings"]))
 
     def test_same_link_on_every_frame(self):
         a = self.new(title="A", media=[{"media_id": m, "kind": "image"} for m in "abc"],
@@ -365,7 +365,7 @@ class SendToBusinessSuite(unittest.TestCase):
         locked = self.new(title="C")
         social.send_to_bs({"id": locked["id"], "pressed": "user"})
         before = store.get(locked["id"])["story_links"]
-        link = {"url": "https://www.masterliveaboards.com/offers/", "text": "See the offers", "x": 0.5, "y": 0.88}
+        link = {"url": "https://www.masterliveaboards.com/offers/", "text": "See the offers", "x": 0.5, "y": 0.75}
         ids = [a["id"], b["id"], locked["id"], "nope"]
         dry = social.apply_link({"ids": ids, "link": link, "dry_run": True})
         self.assertEqual((dry["frames"], dry["replaced"]), (5, 2))
@@ -376,7 +376,7 @@ class SendToBusinessSuite(unittest.TestCase):
         for pid, n in ((a["id"], 3), (b["id"], 2)):
             ls = store.get(pid)["story_links"]
             self.assertEqual([(x["frame"], x["url"], x["text"], x["x"], x["y"]) for x in ls],
-                             [(i, link["url"], "See the offers", 0.5, 0.88) for i in range(n)])
+                             [(i, link["url"], "See the offers", 0.5, 0.75) for i in range(n)])
         self.assertEqual([x["media_id"] for x in store.get(a["id"])["story_links"]], ["a", "b", "c"])
         self.assertEqual(store.get(locked["id"])["story_links"], before)  # waiting for Business Suite: untouched
         with self.assertRaises(ValueError):
@@ -508,7 +508,7 @@ class McpStoryTools(unittest.TestCase):
 
     def test_queue_links_per_frame(self):
         r = self.add(frames=[str(self.f1), str(self.f2), str(self.f1)], story_link=None,
-                     story_links=[{"frame": 0, "url": "https://www.masterliveaboards.com/trip-a/", "text": "Trip A", "x": 0.5, "y": 0.85},
+                     story_links=[{"frame": 0, "url": "https://www.masterliveaboards.com/trip-a/", "text": "Trip A", "x": 0.5, "y": 0.75},
                                   {"frame": 2, "url": "https://www.masterliveaboards.com/trip-c/", "x": 0.25, "y": 0.5}])
         social.send_to_bs({"id": r["id"], "pressed": "user"})
         s = mcp_server.call("social_story_queue", {})["stories"][0]
@@ -622,7 +622,7 @@ class StoryUtm(unittest.TestCase):
         r = social.story_track({"id": p["id"], "url": "https://masterliveaboards.com/trip/", "frame": 1})
         self.assertEqual(list(r["urls"]), ["instagram"])
         self.assertIn("utm_content=truk-f2", r["urls"]["instagram"])
-        social.apply_link({"ids": [p["id"]], "link": {"url": "https://masterliveaboards.com/trip/", "x": 0.5, "y": 0.88}})
+        social.apply_link({"ids": [p["id"]], "link": {"url": "https://masterliveaboards.com/trip/", "x": 0.5, "y": 0.75}})
         self.assertEqual({x["url"] for x in store.get(p["id"])["story_links"]}, {"https://masterliveaboards.com/trip/"})
 
 

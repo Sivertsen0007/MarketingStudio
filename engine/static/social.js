@@ -191,7 +191,7 @@ const CSS = `
 .so-ph.mini .acct{top:14px;font-size:9.5px}.so-ph.mini .acct .av{width:14px;height:14px}.so-ph.mini .acct .tm{display:none}
 .so-ph.mini .bars{top:6px;left:6px;right:6px}.so-ph.mini .ldots{top:10px;left:6px;right:6px}
 .so-phs .band{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 30%,transparent);color:var(--on-accent);font-size:10px;font-weight:700;letter-spacing:.3px;pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease);z-index:2}
-.so-phs .band.top{top:0;height:8%}.so-phs .band.bot{bottom:0;height:6%}
+.so-phs .band.top{top:0;height:8%}.so-phs .band.bot{bottom:0;height:18%}
 .so-ph.dragging .band{opacity:1}
 .so-phs .guide{position:absolute;background:var(--on-accent);opacity:0;pointer-events:none;z-index:2;box-shadow:0 0 0 .5px var(--accent)}
 .so-phs .guide.v{left:50%;top:0;bottom:0;width:1px}.so-phs .guide.h{top:50%;left:0;right:0;height:1px}
@@ -299,7 +299,7 @@ const BSW = {bs_pending: "Waiting for Business Suite", bs_scheduled: "Scheduled 
 const stWord = s => { if (BSW[s]) return BSW[s]; const t = String(s ?? "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1) };
 const isStory = p => p && p.format === "story";
 // as _social_checks: the sticker's centre outside STORY_SAFE is a problem, outside STORY_COMFORT only a warning
-const STORY_SAFE = {x: [0.04, 0.96], y: [0.08, 0.94]}, STORY_COMFORT = {x: [0.06, 0.94], y: [0.14, 0.84]};
+const STORY_SAFE = {x: [0.04, 0.96], y: [0.08, 0.82]}, STORY_COMFORT = {x: [0.06, 0.94], y: [0.14, 0.78]}, LINK_Y = 0.75;
 const stChip = s => `<span class="so-st ${esc(String(s).replace(/ .*/, ""))}">${esc(stWord(s))}</span>`;
 const mediaUrl = id => "/api/social/media?" + qs({id});  // stored SoMe files: shown without a Meta ad account
 const sapi = (k, body) => api(A + k, body);
@@ -636,7 +636,7 @@ function drawEditor(){
     <div class="so-row"><label style="display:flex;gap:6px;color:var(--text)"><input type="checkbox" id="so_guest" ${p.guest_photos ? "checked" : ""} ${dis}> The media shows guests or other people</label>
       ${p.guest_photos ? `<div class="so-consent">Image consent must be confirmed before posting: every person shown has agreed to the use of their image.<label style="display:flex;gap:6px;margin-top:4px"><input type="checkbox" id="so_consent" ${p.consent_confirmed ? "checked" : ""} ${dis}> Consent is confirmed</label></div>` : ""}</div>
     <div class="so-row"><label>Checks</label><div id="soChecks">${checksHTML(p.check)}</div>${p.id ? `<button id="soLinks" style="margin-top:4px">Check links too</button>` : ""}</div>
-    <div class="so-row"><label>${story ? "Story preview: drag the link sticker (it snaps to the centre lines; red bands = progress bar and reply bar)" : "Preview"}</label><div class="so-phones" id="soPhones"></div></div>
+    <div class="so-row"><label>${story ? "Story preview: drag the link sticker (it snaps to the centre lines; red bands = progress bar and Instagram's bottom bar)" : "Preview"}</label><div class="so-phones" id="soPhones"></div></div>
   </div>
   <div class="so-acts">${ro || p.status === "published" ? "" : `<span id="soAuto" class="hint" style="align-self:center" title="Edits are saved as a draft on their own, about a second after you stop">${p.id ? "Edits save on their own" : "Saves as a draft when you start typing"}</span>`}
     ${!story && !ro && p.channels.some(c => !["published", "scheduled"].includes((p.results[c] || {}).status)) ? `<button class="primary" id="soSched">Schedule</button><button class="primary" id="soNow">Post now</button>` : ""}
@@ -706,7 +706,7 @@ function syncLinks(p){  // as _social_store.sync_links
 function setLink(p, i, part){  // add or change the link on frame i (a new one sits centred, near the bottom)
   const cur = linkAt(p, i);
   if (cur) Object.assign(cur, part);
-  else slinks(p).push({frame: i, media_id: ((p.media || [])[i] || {}).media_id || "", url: "", text: "", x: 0.5, y: 0.85, ...part});
+  else slinks(p).push({frame: i, media_id: ((p.media || [])[i] || {}).media_id || "", url: "", text: "", x: 0.5, y: LINK_Y, ...part});
   syncLinks(p);
 }
 const dropLink = (p, i) => { p.story_links = slinks(p).filter(l => l.frame !== i) };
@@ -797,8 +797,8 @@ const inZone = (z, x, y) => x >= z.x[0] && x <= z.x[1] && y >= z.y[0] && y <= z.
 const inSafe = (x, y) => inZone(STORY_SAFE, x, y);
 // -> [message, soft]: a problem (red) off the frame or on the bars, a warning (amber) close to them, "" when fine
 function zoneMsg(x, y){
-  if (!inSafe(x, y)) return [y < STORY_SAFE.y[0] ? "Under the progress bar and account row: drag it down." : y > STORY_SAFE.y[1] ? "On Instagram's reply bar: drag it up a little." : "Off the side of the frame: drag it further in.", false];
-  if (y > STORY_COMFORT.y[1]) return ["Close to Instagram's reply bar: check it on a phone.", true];
+  if (!inSafe(x, y)) return [y < STORY_SAFE.y[0] ? "Under the progress bar and account row: drag it down." : y > STORY_SAFE.y[1] ? "Under Instagram's bottom bar, where a tap hits the bar and not the link: drag it up." : "Off the side of the frame: drag it further in.", false];
+  if (y > STORY_COMFORT.y[1]) return ["Close to Instagram's bottom bar: check it on a phone.", true];
   if (y < STORY_COMFORT.y[0]) return ["Close to the progress bar: check it on a phone.", true];
   if (x < STORY_COMFORT.x[0] || x > STORY_COMFORT.x[1]) return ["Close to the edge: check it on a phone.", true];
   return ["", false];
@@ -822,7 +822,7 @@ function phoneHTML(p, key, o){
       <div class="bars" aria-hidden="true">${m.map((_, j) => `<span class="${j < st.i ? "done" : j === st.i ? "cur" + (st.play ? " run" : "") : ""}"><i></i></span>`).join("")}</div>
       <div class="ldots" aria-hidden="true">${m.map((_, j) => `<span class="${linkAt(p, j) ? "on" : ""}"></span>`).join("")}</div>
       <div class="acct"><span class="av"></span><span>${esc(ig)}</span><span class="tm">${esc(p.when ? hmIn(p.when, ptz()) : "")}</span></div>
-      <span class="band top" aria-hidden="true">progress bar</span><span class="band bot" aria-hidden="true">reply bar</span>
+      <span class="band top" aria-hidden="true">progress bar</span><span class="band bot" aria-hidden="true">Instagram bottom bar: links can't be tapped here</span>
       <span class="guide v" aria-hidden="true"></span><span class="guide h" aria-hidden="true"></span>
       ${onLink ? `<span class="stk ${o.edit ? "edit" : ""} ${out ? "out" : ""}" data-stk style="left:${x * 100}%;top:${y * 100}%" ${o.edit ? `title="Drag to place the link sticker"` : ""}>${LINK_SVG}<span>${esc(linkLabel(lk))}</span></span>` : ""}
       ${one ? "" : `<button class="nav prev" data-phnav="-1" aria-label="Previous frame" ${st.i > 0 ? "" : "disabled"}>‹</button>
@@ -861,7 +861,7 @@ function mountPhone(box, key, o){
     else PH[key].timer = setTimeout(next, 5000);
   }
   const cb = box.querySelector("[data-phcentre]");
-  if (cb) cb.onclick = () => { const l = linkAt(o.get(), PH[key].i) || {}; o.onMove(PH[key].i, 0.5, l.y ?? 0.85) };
+  if (cb) cb.onclick = () => { const l = linkAt(o.get(), PH[key].i) || {}; o.onMove(PH[key].i, 0.5, l.y ?? LINK_Y) };
   if (o.onFrame) o.onFrame(PH[key].i);
   const stk = stage.querySelector("[data-stk]"); if (!stk || !o.edit) return;
   let drag = false, sx = 0, sy = 0;
@@ -1340,7 +1340,7 @@ function sameLinkDialog(ids, scope, st){
     read();
     if (!st.url) return toast("Give the link a URL");
     const src = st.pos.startsWith("same:") ? srcs.find(x => "same:" + x.key === st.pos) : null;
-    const [x, y] = src ? [src.x, src.y] : st.pos === "middle" ? [0.5, 0.5] : [0.5, 0.88];
+    const [x, y] = src ? [src.x, src.y] : st.pos === "middle" ? [0.5, 0.5] : [0.5, LINK_Y];
     const body = {ids: open.map(p => p.id), link: {url: st.url, text: st.text.trim(), x, y}};
     let dry; try { dry = await sapi("apply_link", {...body, dry_run: true}) } catch(e) { return toast(e.message) }
     const go = async () => { try { const r = await sapi("apply_link", body); dlg.close();

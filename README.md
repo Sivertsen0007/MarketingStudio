@@ -438,8 +438,9 @@ link go through Business Suite, never through the API.
    utm_creative_format=story-link-sticker. The link you type or pick stays clean; a UTM already on it is kept. The
    Selected post panel shows the tracked link with a Copy button; SoMe settings > Trackable links turns it off. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
    middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
-   bottom 6% (the reply bar) and the outer 4% at the sides; closer than that to the bars is fine, with a warning to check it
-   on a phone.
+   bottom 18% (Instagram's bottom bar: the reply bar for followers, Activity / Highlight / More for the account; a tap
+   there hits the bar, not the link) and the outer 4% at the sides; new links start 75% down. Closer than that to the bars
+   is fine, with a warning to check it on a phone.
    The **Stories** view shows every story set as a phone preview, grouped by day: step through the frames, fix the sticker,
    its text and link right there, **Approve**, then **Send approved to Business Suite**.
 3. Pick the planned time: **20 minutes to 29 days ahead** (Business Suite's limit). The checks say what is wrong.

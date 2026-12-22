@@ -210,7 +210,7 @@ AREA_TOOLS = [
                     "and / or facebook, frames (1-10, in order: file paths on this Mac or https addresses, jpg/png vertical 1080x1920 "
                     "or mp4/mov 3-60 s), story_links: a list, at most one link sticker per frame: {frame (0-based), url (https), "
                     "text (optional sticker text, max 25 characters), x, y (the sticker's centre as fractions 0..1 of the "
-                    "frame; x 0.04-0.96 and y 0.08-0.94, off the progress bar and the reply bar; 0.5 = centred)}. The older "
+                    "frame; x 0.04-0.96 and y 0.08-0.82, off the progress bar and Instagram's bottom bar; 0.5 = centred, 0.75 down is a good default)}. The older "
                     "story_link (one link, frame default the last) is still accepted. campaign: optional utm_campaign for the "
                     "set's tracked links (UTMs are added automatically when it goes out; give clean URLs). No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
      "inputSchema": {"type": "object", "properties": {"change": {"type": "object"}}, "required": ["change"]}},

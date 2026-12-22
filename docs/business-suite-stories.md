@@ -56,7 +56,7 @@ Never post a story straight away, never touch other scheduled content, and never
 - The sticker appears in the middle of the editor. Drag it to the target: that entry's `x` across and `y` down the
   frame (`pixel` gives the same point on 1080x1920).
 - `x` 0.5 means centred horizontally: keep the sticker exactly in the middle (equal space left and right). A `y` near the
-  bottom (up to 0.94) is allowed and common; it sits just above Instagram's reply bar.
+  y is at most 0.82: below that the sticker sits under Instagram's bottom bar (the reply bar for followers, Activity / Highlight / More for the account) and a tap hits the bar, not the link (22 Dec 2026: stickers at 0.88 could not be tapped). Studio's default is 0.75.
 - In a 1470x746 viewport the editor image spans x 905 to 1236 and starts at y 135 (about 588 high for 9:16, partly below
   the fold). So the target is roughly x = 905 + x * 331 and y = 135 + y * 588 on screen; scroll if it is below the fold.
 - What you see in the editor is what goes live. Don't nudge twice blindly: take a zoomed screenshot and check before you

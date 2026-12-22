@@ -233,6 +233,17 @@ AREA_TOOLS = [
          "note": {"type": "string", "description": "bs_scheduled: optional (e.g. the times shown in Business Suite); bs_failed: the error"},
          "screenshot": {"type": "string", "description": "optional path of a verification screenshot on this Mac"}},
          "required": ["id", "status"]}},
+    {"name": "social_mark_business_suite",
+     "description": "Record in Studio that a draft (feed post or story set) was already scheduled by hand in Meta Business Suite, "
+                    "outside Studio: its channels become 'Scheduled in Business Suite' (bs_scheduled), the calendar shows it as planned "
+                    "and Studio won't schedule, post or send it again. undo: true puts it back to draft. Only Studio's own record "
+                    "changes; nothing is sent to Meta. Use only after it is verified as scheduled in Business Suite.",
+     "inputSchema": {"type": "object", "properties": {
+         "id": {"type": "string", "description": "the Studio post id"},
+         "channels": {"type": "array", "items": {"type": "string", "enum": ["instagram", "facebook", "linkedin"]}, "description": "default all ticked channels"},
+         "note": {"type": "string", "description": "optional, e.g. where and when it was scheduled"},
+         "undo": {"type": "boolean"}},
+         "required": ["id"]}},
     # Activity report (read only): every change in a period across Google Ads, Meta, email, blog, SoMe and Studio.
     {"name": "activity_summary", "description": "Counts of activity per channel in a period (Google Ads changes, Meta changes, emails sent, blog posts published/edited, "
                                                  "SoMe posts, Studio pushes), compared with the previous period, plus per-day counts and how far back the archive goes.",
@@ -778,6 +789,8 @@ def call_area(name, a):
         return so.add_draft(a.get("change") or {}, by="claude")
     if name == "social_story_queue":
         return so.story_queue()
+    if name == "social_mark_business_suite":
+        return so.mark_bs({k: a.get(k) for k in ("id", "channels", "note", "undo")}, by="claude")
     if name == "social_story_mark":
         return so.story_mark({k: a.get(k) for k in ("id", "channel", "status", "note", "screenshot")}, by="claude")
     if name == "activity_summary":

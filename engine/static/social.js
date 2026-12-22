@@ -354,7 +354,7 @@ function render(el){
         <button id="soPrev" class="so-nav" title="Previous" aria-label="Previous">‹</button><button id="soToday">Today</button><button id="soNext" class="so-nav" title="Next" aria-label="Next">›</button>
         <span class="so-title" id="soTitle"></span>
         <select id="soFCh" title="Channel"><option value="">All channels</option>${CHS.map(c => `<option value="${c}">${CH[c]}</option>`).join("")}</select>
-        <select id="soFSt" title="Status"><option value="">All statuses</option>${["draft","scheduled","published","failed","missed","needs_checking","not_scheduled","bs_pending","bs_scheduled","bs_failed"].map(s => `<option value="${s}">${esc(stWord(s))}</option>`).join("")}</select></span>
+        <select id="soFSt" title="Status"><option value="">All statuses</option><option value="open" ${SO.fst === "open" ? "selected" : ""}>Hide scheduled and published</option>${["draft","scheduled","published","failed","missed","needs_checking","not_scheduled","bs_pending","bs_scheduled","bs_failed"].map(s => `<option value="${s}" ${SO.fst === s ? "selected" : ""}>${esc(stWord(s))}</option>`).join("")}</select></span>
       <span id="soPubCtl" style="display:none;gap:8px;align-items:center">
         <select id="soPubDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
         <select id="soPubCh"><option value="">Facebook + Instagram</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select>
@@ -428,7 +428,9 @@ async function loadCalendar(){
   drawCal();
 }
 function drawCal(){ if (!SO.cal || !["calendar", "list"].includes(SO.view)) return; /* a late answer after a view switch */ if (SO.view === "list") drawList(); else drawCalendar() }
-const shown = ev => (!SO.fch || ev.channel === SO.fch) && (!SO.fst || (ev.moved ? "draft" : ev.status) === SO.fst);
+const DONE_ST = ["scheduled", "published", "publishing", "bs_pending", "bs_scheduled"];
+const shown = ev => { const st = ev.moved ? "draft" : ev.status;
+  return (!SO.fch || ev.channel === SO.fch) && (!SO.fst || (SO.fst === "open" ? !DONE_ST.includes(st) : st === SO.fst)) };
 function evHTML(ev){
   // C30: a post with any channel already published can't move (the move would shift its other channels' time only)
   const partly = ev.post && ((SO.cal && SO.cal.events) || []).some(z => z.post === ev.post && z.status === "published");
@@ -629,7 +631,7 @@ function drawEditor(){
     <div class="so-row"><label>Alt text (what the image shows)</label><input type="text" id="so_alt_text" value="${esc(p.alt_text)}" ${dis}></div>
     <div class="so-row"><label>Location (optional: the location's Facebook Page ID)</label><input type="text" id="so_location" value="${esc(p.location)}" ${dis}></div>
     <div class="so-row"><label>Media: one image, 2-10 images (carousel) or one video / Reel. JPG, PNG, MP4 or MOV (Instagram: JPG only).</label>
-      <div class="so-media" id="soMedia">${(p.media || []).map((m, i) => `<div class="so-mi">${m.kind === "image" ? `<img src="${esc(mediaUrl(m.media_id))}" alt="">` : `Video<br>${esc(m.name || "")}`}${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove media ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move left" aria-label="Move media ${i + 1} left">‹</button>` : ""}`}</div>`).join("")}</div>
+      <div class="so-media" id="soMedia">${(p.media || []).map((m, i) => `<div class="so-mi">${m.kind === "image" ? `<img src="${esc(mediaUrl(m.media_id))}" alt="">` : `<video src="${esc(mediaUrl(m.media_id))}#t=0.1" muted playsinline preload="metadata" title="${esc(m.name || "Video")}"></video>`}${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove media ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move left" aria-label="Move media ${i + 1} left">‹</button>` : ""}`}</div>`).join("")}</div>
       ${ro ? "" : `<input type="file" id="soFile" accept=".jpg,.jpeg,.png,.mp4,.mov" multiple style="margin-top:6px">`}
       ${(p.media || []).some(m => m.kind === "video") ? `<label style="display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="so_reel" ${p.format === "reel" ? "checked" : ""} ${dis}> Post as a Reel on Instagram (videos on Instagram are always Reels)</label>` : ""}</div>
     `}
@@ -644,6 +646,8 @@ function drawEditor(){
     ${p.id && res.some(([, r]) => r.status === "scheduled") ? `<button class="danger" id="soCancel">Cancel schedule</button>` : ""}
     ${p.id && res.some(([, r]) => r.status === "bs_pending") ? `<button class="danger" id="soCancel">Cancel (back to draft)</button>` : ""}
     ${p.id && res.some(([c, r]) => r.status === "published" && c !== "instagram") ? `<button class="danger" id="soDelLive">Delete on channel ...</button>` : ""}
+    ${p.id && !res.some(([, r]) => ["scheduled", "published", "publishing", "bs_pending", "bs_scheduled"].includes(r.status)) ? `<button id="soMarkBs" title="Already scheduled by hand in Meta Business Suite? Mark it here so the calendar shows it as planned and Studio never schedules or sends it again. Nothing is sent to Meta.">Mark as scheduled in Business Suite</button>` : ""}
+    ${p.id && res.some(([, r]) => r.via === "business_suite_manual") ? `<button id="soUnmarkBs" title="Removes the mark only. If it is still scheduled in Business Suite, delete it there too.">Undo mark (back to draft)</button>` : ""}
     ${p.id && !res.some(([, r]) => ["scheduled", "published", "publishing", "bs_pending", "bs_scheduled"].includes(r.status)) ? `<button class="danger" id="soDel">Delete draft</button>` : ""}</div>`;
   const q = s => side.querySelector(s);
   q("#soClose").onclick = async () => { if (SO.autoT) await autoSave(); side.classList.remove("on"); SO.post = null };
@@ -681,6 +685,11 @@ function drawEditor(){
   if (q("#soCancel")) q("#soCancel").onclick = cancelIt;
   if (q("#soBs")) q("#soBs").onclick = sendToBs;
   if (q("#soDelLive")) q("#soDelLive").onclick = deleteLive;
+  const markBs = async undo => { if (SO.autoT) await autoSave();
+    if (!confirm(undo ? "Put this back to draft in Studio? If it is still scheduled in Meta Business Suite, delete it there too." : "Mark this as already scheduled in Meta Business Suite? Studio will show it as planned and won't schedule or send it again. Nothing is sent to Meta.")) return;
+    try { const r = await sapi("mark_bs", {id: p.id, undo}); SO.post = r.post; toast(r.message); drawEditor(); loadCalendar() } catch(e) { toast(e.message) } };
+  if (q("#soMarkBs")) q("#soMarkBs").onclick = () => markBs(false);
+  if (q("#soUnmarkBs")) q("#soUnmarkBs").onclick = () => markBs(true);
   if (q("#soDel")) q("#soDel").onclick = async () => { if (!confirm("Delete this draft from Studio? Nothing is posted or changed on any channel.")) return;
     try { await sapi("delete_draft", {id: p.id}); side.classList.remove("on"); SO.post = null; await loadState(); draw() } catch(e) { toast(e.message) } };
   if (q("#soLinks")) q("#soLinks").onclick = async () => { q("#soChecks").innerHTML = `<div class="hint">Checking links ...</div>`;
@@ -715,7 +724,7 @@ const shortUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/
 function storyRows(p, ro, dis){
   const m = p.media || [];
   return `<div class="so-row"><label>Frames: 1-10, in order. Vertical JPG or PNG (1080x1920) or MP4 / MOV of 3-60 s, up to 100 MB. A blue ring = the frame has a link.</label>
-      <div class="so-media" id="soMedia">${m.map((x, i) => `<div class="so-mi ${linkAt(p, i) ? "lk" : ""}" title="Frame ${i + 1}${linkAt(p, i) ? " (has a link)" : ""}">${x.kind === "image" ? `<img src="${esc(mediaUrl(x.media_id))}" alt="">` : `Video<br>${esc(x.name || "")}`}<span class="n">${i + 1}</span>${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove frame ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move earlier" aria-label="Move frame ${i + 1} earlier">‹</button>` : ""}${i < m.length - 1 ? `<button class="r" data-right="${i}" title="Move later" aria-label="Move frame ${i + 1} later">›</button>` : ""}`}</div>`).join("") || `<span class="hint" style="margin:0">No frames yet.</span>`}</div>
+      <div class="so-media" id="soMedia">${m.map((x, i) => `<div class="so-mi ${linkAt(p, i) ? "lk" : ""}" title="Frame ${i + 1}${linkAt(p, i) ? " (has a link)" : ""}">${x.kind === "image" ? `<img src="${esc(mediaUrl(x.media_id))}" alt="">` : `<video src="${esc(mediaUrl(x.media_id))}#t=0.1" muted playsinline preload="metadata" title="${esc(x.name || "Video")}"></video>`}<span class="n">${i + 1}</span>${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove frame ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move earlier" aria-label="Move frame ${i + 1} earlier">‹</button>` : ""}${i < m.length - 1 ? `<button class="r" data-right="${i}" title="Move later" aria-label="Move frame ${i + 1} later">›</button>` : ""}`}</div>`).join("") || `<span class="hint" style="margin:0">No frames yet.</span>`}</div>
       ${ro || m.length >= 10 ? "" : `<input type="file" id="soFile" accept=".jpg,.jpeg,.png,.mp4,.mov" multiple style="margin-top:6px">`}</div>`;
 }
 // the link of the frame shown on the phone: add / remove it, its URL (free, a trip, or one already used in the set), its text
@@ -945,7 +954,7 @@ function phones(){
   const name = (SO.state && SO.state.meta && (SO.state.meta.page_name)) || "Master Liveaboards";
   const ig = (SO.state && SO.state.meta && SO.state.meta.ig_username) || "master_liveaboards";
   el.innerHTML = p.channels.map(c => {
-    const md = first ? `<div class="md">${first.kind === "image" ? `<img src="${esc(mediaUrl(first.media_id))}" alt="${esc(p.alt_text)}">` : `<span>${c === "instagram" ? "Reel" : "Video"}</span>`}${m.length > 1 ? `<span class="n">1/${m.length}</span>` : ""}</div>` : (c === "instagram" ? `<div class="md"><span>Needs an image or video</span></div>` : "");
+    const md = first ? `<div class="md">${first.kind === "image" ? `<img src="${esc(mediaUrl(first.media_id))}" alt="${esc(p.alt_text)}">` : `<video src="${esc(mediaUrl(first.media_id))}#t=0.1" muted playsinline preload="metadata" aria-label="${c === "instagram" ? "Reel" : "Video"}"></video>`}${m.length > 1 ? `<span class="n">1/${m.length}</span>` : ""}</div>` : (c === "instagram" ? `<div class="md"><span>Needs an image or video</span></div>` : "");
     const link = c !== "instagram" && p.link ? `<div class="lk">${esc(p.link)}</div>` : "";
     return `<div class="so-phone ${c}"><div class="bar"></div><div class="ch">${CH[c]} preview</div><div class="hd"><span class="av"></span>${esc(c === "instagram" ? ig : name)}</div>
       ${c === "instagram" ? md + `<div class="cp"><b>${esc(ig)}</b> ${esc(textFor(p, c))}</div>` + (p.first_comment ? `<div class="cp sub">${esc(ig)} ${esc(p.first_comment)}</div>` : "")

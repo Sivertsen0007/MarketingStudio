@@ -352,11 +352,15 @@ def calendar_events(posts, live_rows, live_sched, start, end):
                        "title": p.get("title") or _story_title(p) or (store.caption_for(p, ch) or "")[:80], "url": r.get("url", ""),
                        "format": p.get("format") or "text",
                        "moved": bool(p.get("move")), "orig_when": p.get("when") if p.get("move") else "", "source": "studio"})
+    utc_min = lambda t: t.astimezone(dt.timezone.utc).strftime("%Y-%m-%dT%H:%M")  # noqa: E731
+    manual = {(e["channel"], utc_min(store.parse_when(e["when"]))) for e in ev if e["status"] == "bs_scheduled"}  # scheduled by hand in Business Suite
     for rows, st in ((live_rows, "published"), (live_sched, "scheduled")):
         for x in rows or []:
             if x["id"] in studio_ids or not x.get("when"):
                 continue
             t = store.parse_when(x["when"])
+            if (x["channel"], utc_min(t)) in manual:  # the same post, already shown from Studio
+                continue
             if start <= t < end:
                 ev.append({"key": f"live:{x['id']}", "post": None, "live_id": x["id"], "channel": x["channel"], "when": store.iso(t),
                            "status": st, "title": (x.get("text") or x.get("format") or "")[:80], "url": x.get("url", ""), "moved": False,
@@ -780,7 +784,7 @@ def post_now(body):
         if stale:
             return stale
         chs = [c for c in (body.get("channels") or p["channels"]) if c in p["channels"]
-               and ((p.get("results") or {}).get(c) or {}).get("status") not in ("published", "scheduled", "publishing")]
+               and ((p.get("results") or {}).get(c) or {}).get("status") not in ("published", "scheduled", "publishing", "bs_scheduled", "bs_pending")]
         if not chs:
             raise ValueError("nothing to post: every ticked channel is already published or scheduled")
         if "linkedin" in chs and not test_mode():
@@ -824,7 +828,7 @@ LI_NOT_CONNECTED = "LinkedIn is not connected: connect it first (SoMe settings),
 
 def _open_channels(p, channels=None):
     return [c for c in (channels or p["channels"]) if c in p["channels"]
-            and ((p.get("results") or {}).get(c) or {}).get("status") not in ("published", "scheduled", "publishing")]
+            and ((p.get("results") or {}).get(c) or {}).get("status") not in ("published", "scheduled", "publishing", "bs_scheduled", "bs_pending")]
 
 
 def _scoped_problems(c, chs):
@@ -1171,6 +1175,46 @@ def story_mark(body, by="claude"):
     return {"ok": True, "id": p["id"], "channels": done, "status": store.status(p),
             "message": f"Marked {', '.join(store.CHANNEL_LABEL[c] for c in done)} as "
                        + ("scheduled in Business Suite." if st == "bs_scheduled" else "failed in Business Suite.")}
+
+
+BS_MANUAL = "business_suite_manual"  # scheduled by hand in Meta Business Suite (outside Studio), recorded here
+
+
+def mark_bs(body, by="user"):
+    """Record that this post (feed post or story set) was scheduled by hand in Meta Business Suite, outside Studio: each
+    chosen channel becomes bs_scheduled ("Scheduled in Business Suite"), so the calendar shows it as planned, the status
+    filter can hide it and Studio won't schedule, post or send it again. undo: true puts those channels back to draft.
+    Writes only Studio's own record; nothing is sent to Meta. body: {id, channels (default all ticked), note, undo}"""
+    note = str(body.get("note") or "").strip()[:500]
+    undo = bool(body.get("undo"))
+    done = []
+
+    def upd(p):
+        res = p.setdefault("results", {})
+        chs = [c for c in (body.get("channels") or p.get("channels") or []) if c in (p.get("channels") or [])]
+        if not chs:
+            raise ValueError("no channels to mark")
+        if undo:
+            for c in chs:
+                if (res.get(c) or {}).get("via") == BS_MANUAL:
+                    res.pop(c)
+                    done.append(c)
+            if not done:
+                raise ValueError("nothing here was marked as scheduled in Business Suite")
+            return
+        busy = [c for c in chs if (res.get(c) or {}).get("status") in ("scheduled", "publishing", "published", "bs_pending", "bs_scheduled")]
+        if busy:
+            raise ValueError("already " + ", ".join(f"{store.CHANNEL_LABEL[c]}: {(res.get(c) or {}).get('status')}" for c in busy)
+                             + ": only drafts can be marked")
+        at = store.iso(store.now())
+        for c in chs:
+            res[c] = {"status": "bs_scheduled", "via": BS_MANUAL, "scheduled_for": p.get("when") or "", "error": "", "note": note,
+                      "at": at, "by": by}
+            done.append(c)
+    p = store.update(str(body.get("id") or ""), upd)
+    return {"ok": True, "id": p["id"], "channels": done, "status": store.status(p), "post": _view(p),
+            "message": ("Back to draft: " if undo else "Marked as scheduled in Business Suite: ")
+                       + ", ".join(store.CHANNEL_LABEL[c] for c in done)}
 
 
 def delete_post(body):
@@ -1788,7 +1832,7 @@ def refresh(body):
     return {"fetched_at": c.get("fetched_at"), "errors": c.get("errors", [])}
 
 
-POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move": discard_move, "confirm_move": confirm_move,
+POST = {"mark_bs": mark_bs, "save": save, "delete_draft": delete_draft, "move": move, "discard_move": discard_move, "confirm_move": confirm_move,
         "media": media_upload, "settings": save_settings, "post_now": post_now, "schedule": schedule, "cancel": cancel,
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
         "approve": approve, "unapprove": unapprove, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,

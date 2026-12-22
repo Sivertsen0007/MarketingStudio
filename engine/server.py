@@ -16,7 +16,7 @@ X-Studio-Press with a random secret made at start-up and put into index.html whe
 in the browser can't press Studio's buttons. A program running on the Mac could still read the page and the secret:
 the real rule stays that Claude (mcp_server.py) has no tools for live actions.
 """
-import argparse, html, json, os, secrets, threading, time, traceback, webbrowser
+import argparse, html, json, os, re, secrets, threading, time, traceback, webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, urlparse
@@ -400,12 +400,31 @@ class H(BaseHTTPRequestHandler):
             data = path.read_bytes()
         except Exception as ex:  # noqa: BLE001
             return self._send(404, {"error": str(ex)})
-        self.send_response(200)
+        # Byte ranges: WebKit (Safari, the Mac app's web view) only plays a video when the server answers Range requests
+        status, total, start, end = 200, len(data), 0, len(data) - 1
+        m = re.match(r"bytes=(\d*)-(\d*)$", (self.headers.get("Range") or "").strip())
+        if m and total and (m.group(1) or m.group(2)):
+            if m.group(1):
+                start, end = int(m.group(1)), min(int(m.group(2)) if m.group(2) else total - 1, total - 1)
+            else:  # the last N bytes
+                start = max(total - int(m.group(2)), 0)
+            if start > end or start >= total:
+                self.send_response(416)
+                self.send_header("Content-Range", f"bytes */{total}")
+                self.send_header("Content-Length", "0")
+                self.end_headers()
+                return
+            status = 206
+        body = data[start:end + 1]
+        self.send_response(status)
         self.send_header("Content-Type", ctype)
-        self.send_header("Content-Length", str(len(data)))
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Accept-Ranges", "bytes")
+        if status == 206:
+            self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
         self.send_header("Cache-Control", "private, max-age=86400")
         self.end_headers()
-        self.wfile.write(data)
+        self.wfile.write(body)
 
     def _static(self, rel):
         f = (HERE / "static" / rel).resolve()

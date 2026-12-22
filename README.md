@@ -420,6 +420,39 @@ Organic posts for **Facebook, Instagram and LinkedIn**.
 - **Post now / Schedule / Cancel / Delete** are your buttons only. Facebook uses Meta's own scheduling. Instagram and LinkedIn can be
   published by Studio's scheduler while the app is open (turn it on in SoMe settings).
 
+### Story sets with links
+
+Meta's API can't put a link sticker on an Instagram story, but Meta Business Suite's story composer can. So stories with a
+link go through Business Suite, never through the API.
+
+1. **New post**, post type **Story**. Add 1 to 10 frames in order (vertical JPG / PNG, ideally 1080x1920, or MP4 / MOV of
+   3 to 60 seconds and up to 100 MB). Tick Instagram and / or Facebook (stories have no LinkedIn and no caption).
+2. Add **links**: each frame can carry one link sticker (each frame is its own story on Instagram). Step to a frame on the
+   story preview and use **+ Add link**: the URL (https; type it, pick one already used in the set, or **Link to a trip**)
+   and optional sticker text (up to 25 characters). **Link to a trip** lists the trips from a catalog feed (Setup >
+   Advanced > Trip feed for story links), searchable by destination, title, vessel or date, with price and date; Studio
+   reads the feed once and keeps it until you press Refresh in the picker. Moving or removing a frame takes its link with
+   it. Every story link is tracked automatically: when it goes out, Studio adds utm_source (instagram or facebook),
+   utm_medium=story, utm_campaign (the set's own campaign, else SoMe settings' utm_campaign, else the set's name),
+   utm_content (the set's day and the frame, e.g. 27dec-f3), utm_source_platform=marketing-studio and
+   utm_creative_format=story-link. A tracked link is kept to 200 characters (Instagram's sticker didn't open a 236-character link in a test on 22 Dec 2026; 195 opened): utm_creative_format goes first, then utm_source_platform, then utm_content becomes just the frame; a link still over 200 is a problem to fix. The link you type or pick stays clean; a UTM already on it is kept. The
+   Selected post panel shows the tracked link with a Copy button; SoMe settings > Trackable links turns it off. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
+   middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
+   bottom 18% (Instagram's bottom bar: the reply bar for followers, Activity / Highlight / More for the account; a tap
+   there hits the bar, not the link) and the outer 4% at the sides; new links start 75% down. Closer than that to the bars
+   is fine, with a warning to check it on a phone.
+   The **Stories** view shows every story set as a phone preview, grouped by day: step through the frames, fix the sticker,
+   its text and link right there, **Approve**, then **Send approved to Business Suite**.
+3. Pick the planned time: **20 minutes to 29 days ahead** (Business Suite's limit). The checks say what is wrong.
+4. **Send to Business Suite** (your button). Studio checks the set and marks it *Waiting for Business Suite*. Nothing is
+   sent to Meta. **Cancel** puts it back to draft.
+5. A browser agent (Claude with a browser) reads the waiting sets with the MCP tool `social_story_queue`, fills the story
+   composer in Business Suite following [docs/business-suite-stories.md](docs/business-suite-stories.md), schedules it, checks
+   it under Content > Stories > Scheduled and reports back with `social_story_mark`: the set then shows *Scheduled in
+   Business Suite* (or *Business Suite failed* with the reason, and you can send it again).
+
+To change or delete a story set that is already scheduled in Business Suite, do it in Business Suite.
+
 ---
 
 ## Activity
@@ -684,7 +717,8 @@ How it reads:
 | Email | `email_list_campaigns`, `email_get_campaign`, `email_list_drafts`, `email_add_draft` |
 | SEO | `seo_list_posts`, `seo_get_post`, `seo_opportunities`, `seo_list_drafts`, `seo_add_draft` |
 | Topical map | `seo_map_get` (nodes, numbers, issues, coverage; filter by state), `seo_map_unmapped`, `seo_map_propose` (changes you accept in Studio), `seo_write_page` (a new page for a node, into the draft) |
-| SoMe | `social_calendar`, `social_list_drafts`, `social_add_draft` |
+| SoMe | `social_calendar`, `social_list_drafts`, `social_add_draft` (posts and story sets) |
+| SoMe stories (Business Suite) | `social_story_queue` (story sets waiting for Business Suite: frames as file paths, link sticker, planned time; read), `social_story_mark` (waiting -> scheduled in Business Suite or failed; posts nothing) |
 | Activity | `activity_summary`, `activity_rows` (who made each change is always left out) |
 | Alerts | `alerts_list` (rules and recent alerts), `alert_rule_add` (a rule in Studio's local config) |
 | Audiences | `audiences_list` (Google audience lists or Meta custom audiences, with size and where used; read), `audience_add_to_draft` (make, edit or remove audiences and attach them; draft only; no customer lists) |
@@ -760,6 +794,8 @@ schedule. Switch it back to Manual at any time; nothing is fetched automatically
 - Google Ads experiment trial campaigns can't be changed or undone from Studio, so a running experiment stays as it is.
 - Customer lists are never uploaded, changed or used as seeds.
 - Meta: nothing that existed before a push is ever deleted or archived.
+- Story sets never go through Meta's API. Send to Business Suite only marks them as waiting; a browser agent schedules them
+  in Meta Business Suite and reports back, and the MCP tools for that can only move a waiting set to scheduled or failed.
 - Checks before a push: dead links (blocks), prices and percentages that are not on the linked page, link placement, price formatting.
 - The engine answers only on `127.0.0.1`, refuses other hosts and origins, and every change request needs a per-launch secret that only the page gets.
 

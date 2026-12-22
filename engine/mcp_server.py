@@ -6,6 +6,9 @@ UI), check the draft, preview a live push (validate only) and - only after the u
 Email, SEO, SoMe: read tools plus draft tools only. Team tools comment, ask for a review and sync drafts with the team.
 There are no tools to push live, send, schedule, publish, post, delete or undo anything: live actions are only ever
 the user's own buttons in the Studio page.
+Story sets: the user's Send to Business Suite button queues them; social_story_queue reads that queue for a browser
+agent that schedules them in Meta Business Suite by hand, and social_story_mark records the outcome (bs_pending ->
+bs_scheduled / bs_failed). Neither tool talks to Meta.
 
 Read tools use what Studio has cached; refresh_data (or refresh=true on the few tools that have it) fetches again,
 read-only. Google Ads Editor is optional: without it the server keeps running and only the Editor tools say so.
@@ -38,7 +41,9 @@ INSTRUCTIONS = (
     "Account keys come from list_accounts. Read tools use Studio's cache and say when nothing is cached; refresh_data "
     "fetches again (read-only) when the user wants fresh data. Never send to Editor without the user's explicit go. "
     "Feedback: the user writes bugs and ideas in Studio; feedback_list / feedback_get read them and feedback_update sets "
-    "status and a reply the user sees in Studio.")
+    "status and a reply the user sees in Studio. SoMe story sets with a link sticker go out only through Meta Business "
+    "Suite: after the user pressed Send to Business Suite, social_story_queue lists them for the browser playbook "
+    "(docs/business-suite-stories.md) and social_story_mark records scheduled or failed; neither tool posts anything.")
 ACCT = {"type": "string", "description": "account key from list_accounts (its key or id): a Google Ads account, or a Meta ad account "
                                          "(meta / meta_<id>). Default: the first Google Ads account"}
 GOOGLE_KINDS = tuple(gapi.KINDS) + tuple(gapi.EXTRA_KINDS)
@@ -201,8 +206,33 @@ AREA_TOOLS = [
     {"name": "social_add_draft",
      "description": "Create a draft SoMe post (no id) or change a draft post (with id). Never posts or schedules; scheduled or published posts "
                     "can't be changed. Fields as in the Studio editor: title, channels (facebook, instagram, linkedin), caption, captions "
-                    "(per channel), when (planned time, local), link, media, note.",
+                    "(per channel), when (planned time, local), link, media, note. A story set: format 'story', channels instagram "
+                    "and / or facebook, frames (1-10, in order: file paths on this Mac or https addresses, jpg/png vertical 1080x1920 "
+                    "or mp4/mov 3-60 s), story_links: a list, at most one link sticker per frame: {frame (0-based), url (https), "
+                    "text (optional sticker text, max 25 characters), x, y (the sticker's centre as fractions 0..1 of the "
+                    "frame; x 0.04-0.96 and y 0.08-0.82, off the progress bar and Instagram's bottom bar; 0.5 = centred, 0.75 down is a good default)}. The older "
+                    "story_link (one link, frame default the last) is still accepted. campaign: optional utm_campaign for the "
+                    "set's tracked links (UTMs are added automatically when it goes out; give clean URLs). No caption on stories. Stories go out only when the user presses Send to Business Suite in Studio.",
      "inputSchema": {"type": "object", "properties": {"change": {"type": "object"}}, "required": ["change"]}},
+    {"name": "social_story_queue",
+     "description": "Story sets the user sent to Business Suite (waiting, bs_pending), for the browser agent that schedules them in "
+                    "Meta Business Suite's story composer (playbook: docs/business-suite-stories.md). Per story: id, title, "
+                    "channels, planned time (ISO with offset, plus the posting time zone name and the local wall time there), "
+                    "frames as absolute file paths on this Mac in order (each with its link or null), and story_links: one per "
+                    "frame that has a link (frame, frame_number, url, final_url per channel with Studio's UTMs, text, x, y and the pixel centre on 1080x1920). "
+                    "Paste final_url for the channel being scheduled; a set on both channels is two composer runs. Read-only.",
+     "inputSchema": {"type": "object", "properties": {}}},
+    {"name": "social_story_mark",
+     "description": "After scheduling a story set in Meta Business Suite by hand (browser): mark it bs_scheduled (verified under "
+                    "Content > Stories > Scheduled), or bs_failed with what went wrong in note. Only moves channels that are "
+                    "waiting (bs_pending); never posts or schedules anything itself.",
+     "inputSchema": {"type": "object", "properties": {
+         "id": {"type": "string", "description": "the story set's id from social_story_queue"},
+         "channel": {"type": "string", "enum": ["instagram", "facebook", "all"], "description": "default all waiting channels"},
+         "status": {"type": "string", "enum": ["bs_scheduled", "bs_failed"]},
+         "note": {"type": "string", "description": "bs_scheduled: optional (e.g. the times shown in Business Suite); bs_failed: the error"},
+         "screenshot": {"type": "string", "description": "optional path of a verification screenshot on this Mac"}},
+         "required": ["id", "status"]}},
     # Activity report (read only): every change in a period across Google Ads, Meta, email, blog, SoMe and Studio.
     {"name": "activity_summary", "description": "Counts of activity per channel in a period (Google Ads changes, Meta changes, emails sent, blog posts published/edited, "
                                                  "SoMe posts, Studio pushes), compared with the previous period, plus per-day counts and how far back the archive goes.",
@@ -746,6 +776,10 @@ def call_area(name, a):
         return so.list_drafts()
     if name == "social_add_draft":
         return so.add_draft(a.get("change") or {}, by="claude")
+    if name == "social_story_queue":
+        return so.story_queue()
+    if name == "social_story_mark":
+        return so.story_mark({k: a.get(k) for k in ("id", "channel", "status", "note", "screenshot")}, by="claude")
     if name == "activity_summary":
         return ac.activity_summary(a.get("period") or "last_30", a.get("start"), a.get("end"))
     if name == "activity_rows":  # never include_who for Claude

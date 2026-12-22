@@ -11,6 +11,11 @@ Limits (checked 10 November 2026 in Meta's and LinkedIn's docs):
 - LinkedIn Posts API (li-lms-2026-10): organic multi-image posts of 2 to 20 images (no organic carousel); videos 3 s to
   30 min and up to 5 GB; house limit 3000 characters.
 - Facebook Page videos: up to 240 minutes. Multi-photo posts: Studio keeps to 2-10 images.
+- Stories (Meta Business Suite story composer, checked by hand 21 December 2026): a story set is 1 to 10 frames, images
+  (JPG / PNG) or videos (MP4 / MOV); Studio keeps videos to 3-60 s and 100 MB. Frames are 9:16 (1080x1920). The Instagram
+  link sticker (Edit > More stickers > Link) takes a URL and optional sticker text of up to 25 characters, one per frame.
+  A scheduled story must be 20 minutes to 29 days ahead. Meta's API can't add a link sticker, so stories only ever go
+  through Business Suite (a browser agent, docs/business-suite-stories.md), never through the API.
 Caption lengths are counted in characters (Unicode code points), the same way as the editor's counter (static/social.js).
 Instagram's 30 hashtags count the caption and the first comment together.
 
@@ -33,6 +38,20 @@ CAROUSEL = {"facebook": (2, 10), "instagram": (2, 10), "linkedin": (2, 20)}
 REEL_RATIO_MAX = 0.65  # 9:16 is 0.5625; wider than about 2:3 is not a vertical Reel
 LABEL = {"facebook": "Facebook", "instagram": "Instagram", "linkedin": "LinkedIn"}
 FB_SCHEDULE_MIN, FB_SCHEDULE_MAX = 10 * 60, 30 * 24 * 3600
+STORY_FRAMES = (1, 10)
+STORY_W, STORY_H = 1080, 1920
+STORY_RATIO = STORY_W / STORY_H  # 0.5625
+STORY_VIDEO_SECONDS, STORY_VIDEO_MAX = (3, 60), 100 * 1024 * 1024
+STORY_LINK_TEXT = 25
+# The sticker's centre: off the frame, under the progress bar / account row (top 8%) or low enough to sit under Instagram's
+# bottom bar (below 82%: the reply bar for followers, Activity / Highlight / More for the account itself, and a tap there
+# hits the bar, not the link; seen on 22 Dec 2026 with stickers at 88%) is a problem; between those limits and the
+# comfortable zone it is only a warning.
+STORY_SAFE = {"x": (0.04, 0.96), "y": (0.08, 0.82)}
+STORY_COMFORT = {"x": (0.06, 0.94), "y": (0.14, 0.78)}
+STORY_LINK_DEFAULT_Y = 0.75
+STORY_SCHEDULE_MIN, STORY_SCHEDULE_MAX = 20 * 60, 29 * 24 * 3600
+STORY_AGENT_MIN = 60 * 60  # under this, the browser agent may not get to it before Business Suite's 20 minute limit
 
 URL = re.compile(r"https?://[^\s<>\"')]+")
 HASHTAG = re.compile(r"(?<!\w)#\w+")
@@ -236,10 +255,159 @@ def hashtags(text):
 
 # ---------- the whole post ----------
 
+# ---------- story sets (Meta Business Suite) ----------
+
+def story_frame_problems(facts):
+    """facts: media facts per frame, in order. -> (problems, warnings)."""
+    p, w = [], []
+    n = len(facts)
+    lo, hi = STORY_FRAMES
+    if not lo <= n <= hi:
+        p.append(f"Story: a story set takes {lo} to {hi} frames (now {n})")
+    for i, f in enumerate(facts, 1):
+        tag = f"Story frame {i}"
+        if f.get("missing"):
+            continue  # social.check reports missing files once
+        ext = f.get("ext") or ""
+        if f["kind"] == "image" and ext and ext not in ("jpg", "png"):
+            p.append(f"{tag}: images must be JPG or PNG")
+        if f["kind"] == "video":
+            s = f.get("seconds")
+            if ext and ext not in ("mp4", "mov"):
+                p.append(f"{tag}: videos must be MP4 or MOV")
+            if f.get("size", 0) > STORY_VIDEO_MAX:
+                p.append(f"{tag}: video is {f['size'] / 1048576:.0f} MB, story videos are up to 100 MB")
+            if s is None:
+                w.append(f"{tag}: could not read the video length")
+            elif not STORY_VIDEO_SECONDS[0] <= s <= STORY_VIDEO_SECONDS[1]:
+                p.append(f"{tag}: video is {s:.0f} s, story videos are 3 to 60 s")
+        r = _ratio(f)
+        if r is None:
+            if f.get("size"):
+                w.append(f"{tag}: could not read the size: stories are vertical, 1080x1920")
+        elif r > REEL_RATIO_MAX:
+            p.append(f"{tag}: {f['width']}x{f['height']} is not vertical. Stories are 9:16 (1080x1920)")
+        elif abs(r - STORY_RATIO) > 0.01:
+            w.append(f"{tag}: {f['width']}x{f['height']} is not 9:16, so it is cropped or shown with bars (best: 1080x1920)")
+    return p, w
+
+
+def story_link_problems(link, n_frames, link_check=None):
+    """One link sticker {frame, url, text, x, y}. -> (problems, warnings), each starting "Story link (frame N)"."""
+    p, w = [], []
+    fr = link.get("frame")
+    lab = f"Story link (frame {fr + 1})" if fr is not None else "Story link (last frame)"
+    url = (link.get("url") or "").strip()
+    if not url:
+        p.append(f"{lab}: add the URL, or remove the link")
+    elif not url.startswith("https://") or not URL.fullmatch(url):
+        p.append(f"{lab}: {url} must be a full https:// address")
+    elif link_check:
+        err = link_check(url)
+        if err:
+            p.append(f"{lab}: {err}")
+    text = link.get("text") or ""
+    if len(text) > STORY_LINK_TEXT:
+        p.append(f"{lab}: sticker text is {len(text)} characters, the limit is {STORY_LINK_TEXT}")
+    if text:
+        a, b = copy_problems(f"{lab} sticker text", text)
+        p += a
+        w += b
+    if fr is not None and n_frames and not 0 <= fr < n_frames:
+        p.append(f"{lab}: frame {fr + 1} does not exist (the set has {n_frames} frames)")
+    x, y = link.get("x", 0.5), link.get("y", 0.5)
+    (x0, x1), (y0, y1) = STORY_SAFE["x"], STORY_SAFE["y"]
+    (cx0, cx1), (cy0, cy1) = STORY_COMFORT["x"], STORY_COMFORT["y"]
+    if not (x0 <= x <= x1 and y0 <= y <= y1):
+        where = ("under the progress bar and account row" if y < y0 else "under Instagram's bottom bar, where a tap hits the bar, not the link" if y > y1
+                 else "off the side of the frame")
+        p.append(f"{lab}: the sticker is {where} (its centre must be {x0:.0%}-{x1:.0%} across and {y0:.0%}-{y1:.0%} "
+                 f"down; now {x:.0%} across, {y:.0%} down): drag it further in")
+    elif y > cy1:
+        w.append(f"{lab}: close to Instagram's bottom bar: check it on a phone")
+    elif y < cy0:
+        w.append(f"{lab}: close to the progress bar and account row: check it on a phone")
+    elif not cx0 <= x <= cx1:
+        w.append(f"{lab}: close to the edge of the frame: check it on a phone")
+    return p, w
+
+
+def _when(v):
+    """ISO text -> aware datetime or None (as _social_store.parse_when; kept here so this module needs no imports)."""
+    import datetime as _dt  # noqa: PLC0415
+    if not v:
+        return None
+    try:
+        t = _dt.datetime.fromisoformat(re.sub(r"([+-]\d\d)(\d\d)$", r"\1:\2", str(v).strip().replace("Z", "+00:00")))
+    except ValueError:
+        return None
+    return t if t.tzinfo else t.astimezone()
+
+
+def story_schedule_route(when, now):
+    """A story set goes only through Meta Business Suite, 20 minutes to 29 days ahead. -> (route, problems)."""
+    if not when:
+        return None, ["Story: pick a planned date and time"]
+    ahead = (when - now).total_seconds()
+    if ahead < STORY_SCHEDULE_MIN:
+        return None, ["Story: Business Suite needs the time to be at least 20 minutes ahead: pick a later time"]
+    if ahead > STORY_SCHEDULE_MAX:
+        return None, ["Story: Business Suite schedules stories up to 29 days ahead: pick an earlier date"]
+    return "business_suite", []
+
+
+def check_story(post, facts=None, link_check=None, when_check=True, now=None):
+    """The checks for a story set (format "story"). Same shape as check_post. when_check: also check the planned time
+    against Business Suite's window (off once every channel is already with Business Suite)."""
+    import datetime as _dt  # noqa: PLC0415
+    problems, warnings, per = [], [], {}
+    chans = post.get("channels") or []
+    if not chans:
+        problems.append("tick Instagram and / or Facebook")
+    if "linkedin" in chans:
+        problems.append("LinkedIn has no stories: untick LinkedIn")
+    n = len(post.get("media") or [])
+    if facts is not None:
+        a, b = story_frame_problems(facts)
+        problems += a
+        warnings += b
+    elif not STORY_FRAMES[0] <= n <= STORY_FRAMES[1]:
+        problems.append(f"Story: a story set takes {STORY_FRAMES[0]} to {STORY_FRAMES[1]} frames (now {n})")
+    links = post.get("story_links")
+    if links is None and post.get("story_link"):  # an old single link not read through the store yet
+        links = [post["story_link"]]
+    links = [lk for lk in links or [] if lk]
+    if not any(lk.get("url") or lk.get("text") for lk in links):
+        warnings.append("Story: no link sticker on any frame. Add a link if the story should link somewhere")
+    for lk in links:
+        if not (lk.get("url") or lk.get("text")) and lk.get("x") is None:
+            continue
+        a, b = story_link_problems(lk, n, link_check)
+        problems += a
+        warnings += b
+    if when_check:
+        when = _when(post.get("when"))
+        now = now or _dt.datetime.now(_dt.timezone.utc).astimezone()
+        r, pr = story_schedule_route(when, now)
+        problems += pr
+        if r and (when - now).total_seconds() < STORY_AGENT_MIN:
+            warnings.append("Story: less than an hour ahead. The browser agent must finish in Business Suite at least "
+                            "20 minutes before the time")
+    if post.get("guest_photos") and not post.get("consent_confirmed"):
+        problems.append("guest photos: confirm image consent (every person shown has agreed to the use of their image)")
+    for ch in chans:
+        per[ch] = {"problems": [], "warnings": [], "length": 0, "limit": 0}
+    return {"ok": not problems, "problems": sorted(set(problems), key=problems.index),
+            "warnings": sorted(set(warnings), key=warnings.index), "channels": per}
+
+
 def check_post(post, caption_for, facts=None, link_check=None, when_check=True, now=None, linkedin_connected=None):
     """-> {"ok", "problems", "warnings", "channels": {channel: {"problems", "warnings", "length", "limit"}}}.
     caption_for(post, channel) -> text. facts: media facts list (None = media not looked at). link_check(url) -> error or "".
-    linkedin_connected: False adds a problem when LinkedIn is ticked (None = not known, not checked)."""
+    linkedin_connected: False adds a problem when LinkedIn is ticked (None = not known, not checked).
+    A story set (format "story") gets check_story instead."""
+    if post.get("format") == "story":
+        return check_story(post, facts, link_check, when_check, now)
     problems, warnings, per = [], [], {}
     chans = post.get("channels") or []
     if not chans:

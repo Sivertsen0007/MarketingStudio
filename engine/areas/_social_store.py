@@ -6,9 +6,15 @@ VPS publisher job use their own folder). This module has no Studio imports at lo
 
 Post (one per idea, ticked for one or more channels):
   {id, title, channels: [facebook, instagram, linkedin], when (ISO with offset, or ""), caption, captions: {channel: text},
-   first_comment, hashtags, link, alt_text, location, media: [{media_id, kind, name}], format (text|image|carousel|video|reel),
+   first_comment, hashtags, link, alt_text, location, media: [{media_id, kind, name}], format (text|image|carousel|video|reel|story),
    guest_photos, consent_confirmed, move: {when, at} (a drag in the calendar, not confirmed yet),
+   story_links: [{frame, media_id, url, text, x, y}] (format story only, at most one per frame, see clean_story_links;
+   an old single story_link is read as one entry),
    results: {channel: {status, post_id, url, error, at, via, scheduled_for}}, by, created, updated}
+A story set (format "story"): media = its frames in order (1-10), no caption, Instagram and / or Facebook only. Meta's API
+can't put a link sticker on a story, so a story set never goes out through the API: Send to Business Suite marks its
+channels "bs_pending" (via "business_suite") for a browser agent that fills Meta Business Suite's story composer, and the
+agent marks them "bs_scheduled" or "bs_failed" (MCP social_story_mark). See docs/business-suite-stories.md.
 Personal data: nothing about other people is stored here (no comments, no profiles).
 """
 import contextlib
@@ -24,14 +30,17 @@ CHANNELS = ("facebook", "instagram", "linkedin")
 CHANNEL_LABEL = {"facebook": "Facebook", "instagram": "Instagram", "linkedin": "LinkedIn"}
 POST_FIELDS = ("title", "channels", "when", "caption", "captions", "first_comment", "hashtags", "link", "alt_text", "location",
                "media", "format", "guest_photos", "consent_confirmed",
-               "approval", "note", "utm", "autolist")
+               "approval", "note", "utm", "autolist", "story_links", "campaign")
+FORMATS = ("text", "image", "carousel", "video", "reel", "story")
+STORY_CHANNELS = ("instagram", "facebook")  # a story set never goes to LinkedIn
+BS_STATES = ("bs_pending", "bs_scheduled", "bs_failed")  # story sets through Meta Business Suite (a browser agent)
 DEFAULT_SETTINGS = {"vps_job": False, "vps_host": "", "vps_dir": "", "public_host": "r2",
                     # Studio's own scheduler on this Mac (publishes queue items the user scheduled, while Studio runs)
                     "local_scheduler": False, "late_minutes": 0,
                     # posting slots per channel: ["Tue 09:00", "Thu 18:00"]
                     "slots": {"facebook": ["Tue 09:00", "Thu 18:00"], "instagram": ["Tue 09:00", "Thu 18:00"], "linkedin": ["Wed 10:00"]},
                     # trackable links: add utm_* to links on these channels (never to links that already have UTMs)
-                    "utm": {"facebook": True, "linkedin": True}, "utm_campaign": "organic_social",
+                    "utm": {"facebook": True, "linkedin": True, "story": True}, "utm_campaign": "organic_social",
                     "competitors": []}
 APPROVAL = ("", "needed", "approved")
 
@@ -162,7 +171,10 @@ def save_settings(changes):
 # ---------- posts ----------
 
 def posts():
-    return _ds().read("social", data_dir(), {"posts": []})["posts"]
+    ps = _ds().read("social", data_dir(), {"posts": []})["posts"]
+    for p in ps:
+        norm(p)
+    return ps
 
 
 def get(post_id):
@@ -176,7 +188,88 @@ def blank(by="you"):
     t = iso(now())
     return {"id": uuid.uuid4().hex[:10], "title": "", "channels": ["facebook", "instagram"], "when": "", "caption": "", "captions": {},
             "first_comment": "", "hashtags": "", "link": "", "alt_text": "", "location": "", "media": [], "format": "text",
-            "guest_photos": False, "consent_confirmed": False, "approval": "", "note": "", "utm": True, "autolist": "", "move": None, "results": {}, "by": by, "created": t, "updated": t}
+            "guest_photos": False, "consent_confirmed": False, "approval": "", "note": "", "utm": True, "autolist": "", "story_links": [], "move": None, "results": {}, "by": by, "created": t, "updated": t}
+
+
+def _frac(v, default):
+    try:
+        x = float(v)
+    except (TypeError, ValueError):
+        return default
+    return round(min(1.0, max(0.0, x)), 4) if x == x else default  # NaN -> default
+
+
+def clean_story_link(v):
+    """One link sticker -> {frame, media_id, url, text, x, y} or None (no link). frame: 0-based index of the frame that
+    carries it (None = the last frame, as old single links had it). media_id: the frame's file, so the link follows its
+    frame when frames are moved and goes with it when the frame is removed (see sync_links). x, y: the sticker's centre
+    as fractions 0..1 of the 1080x1920 frame (default the middle). The text is kept as typed (the check says when it is
+    over 25 characters)."""
+    if not isinstance(v, dict):
+        return None
+    url, text = str(v.get("url") or "").strip(), str(v.get("text") or "").strip()
+    if not url and not text and v.get("x") is None and v.get("y") is None:
+        return None  # nothing set (a position alone is kept, so a sticker dragged before the URL is typed stays put)
+    fr = v.get("frame")
+    try:
+        fr = None if fr in (None, "", "last") else max(0, int(fr))
+    except (TypeError, ValueError):
+        fr = None
+    return {"frame": fr, "media_id": str(v.get("media_id") or ""), "url": url, "text": text,
+            "x": _frac(v.get("x"), 0.5), "y": _frac(v.get("y"), 0.5)}
+
+
+def clean_story_links(v):
+    """A list of link stickers -> cleaned, one per frame (a later one for the same frame wins), in frame order."""
+    by = {}
+    for x in v if isinstance(v, list) else []:
+        c = clean_story_link(x)
+        if c:
+            by[c["frame"]] = c
+    return sorted(by.values(), key=lambda c: (c["frame"] is None, c["frame"] or 0))
+
+
+def sync_links(p):
+    """Keep each link on its own frame: a link with a media_id is put on the frame that has that file (it follows a
+    moved frame) and is dropped when that frame is gone; a link without one gets its frame's (None = the last frame).
+    One link per frame. Changes p in place."""
+    ids = [m.get("media_id") for m in p.get("media") or []]
+    out, used = [], set()
+    for lk in p.get("story_links") or []:
+        fr, mid = lk.get("frame"), lk.get("media_id")
+        if mid:
+            if not (fr is not None and fr < len(ids) and ids[fr] == mid and fr not in used):
+                cand = [i for i, x in enumerate(ids) if x == mid and i not in used]
+                if not cand:
+                    continue  # its frame was removed: the link goes with it
+                fr = cand[0]
+        elif ids:
+            fr = len(ids) - 1 if fr is None else fr
+            mid = ids[fr] if 0 <= fr < len(ids) else ""
+        if fr in used:
+            continue
+        used.add(fr)
+        out.append({**lk, "frame": fr, "media_id": mid or ""})
+    p["story_links"] = sorted(out, key=lambda c: (c["frame"] is None, c["frame"] or 0))
+    return p
+
+
+def norm(p):
+    """A post as Studio reads it now: an old single story_link becomes story_links (one entry; frame None = the last
+    frame), and story links sit on their frames (sync_links). Changes p in place."""
+    if "story_link" in p:
+        old = clean_story_link(p.pop("story_link"))
+        if not p.get("story_links"):
+            p["story_links"] = [old] if old else []
+    if p.get("story_links") or p.get("format") == "story":
+        p.setdefault("story_links", [])
+        sync_links(p)
+    return p
+
+
+def links_by_frame(p):
+    """{frame index: link} of a story set."""
+    return {lk["frame"]: lk for lk in norm(dict(p)).get("story_links") or [] if lk.get("frame") is not None}
 
 
 def clean(fields):
@@ -198,22 +291,32 @@ def clean(fields):
             v = v if v in APPROVAL else ""
         elif k == "when":
             v = iso(parse_when(v)) if v else ""
+        elif k == "story_links":
+            v = clean_story_links(v)
+        elif k == "format":
+            v = v if v in FORMATS else "text"
+        elif k == "campaign":  # a story set's utm_campaign: lower case, hyphens (empty = the default)
+            v = re.sub(r"[^a-z0-9_]+", "-", str(v or "").lower()).strip("-")[:80]
         else:
             v = "" if v is None else str(v)
         out[k] = v
+    if "story_link" in fields and "story_links" not in fields:  # the old single link (MCP callers, old pages)
+        one = clean_story_link(fields["story_link"])
+        out["story_links"] = [one] if one else []
     if "media" in out and "format" not in fields:
         m = out["media"]
         out["format"] = "text" if not m else "carousel" if len(m) > 1 else ("video" if m[0]["kind"] == "video" else "image")
     return out
 
 
-OPEN = ("scheduled", "publishing", "needs_checking")  # results that are not final: the post can't be edited meanwhile
+OPEN = ("scheduled", "publishing", "needs_checking", "bs_pending")  # results not final: the post can't be edited meanwhile
 
 
 def edit_block(p):
     """Why this post can't be edited now ("" = it can): a channel (ticked or not) is scheduled, publishing or needs checking."""
     busy = [CHANNEL_LABEL.get(c, c) for c, r in (p.get("results") or {}).items() if r.get("status") in OPEN]
-    return ("this post is scheduled, being posted or needs checking on " + ", ".join(busy) + ": cancel or check it first") if busy else ""
+    return ("this post is scheduled, being posted, waiting for Business Suite or needs checking on " + ", ".join(busy)
+            + ": cancel or check it first") if busy else ""
 
 
 def save(fields, by="you"):
@@ -227,7 +330,9 @@ def save(fields, by="you"):
         if not p:
             p = blank(by)
             d["posts"].append(p)
+        norm(p)
         p.update(clean(fields))
+        norm(p)
         p["updated"] = iso(now())
         return dict(p)
 
@@ -238,6 +343,7 @@ def update(post_id, fn):
         p = next((x for x in d["posts"] if x["id"] == post_id), None)
         if not p:
             raise ValueError("post not found")
+        norm(p)
         fn(p)
         p["updated"] = iso(now())
         return json.loads(json.dumps(p))
@@ -248,22 +354,26 @@ def remove(post_id):
         p = next((x for x in d["posts"] if x["id"] == post_id), None)
         if not p:
             raise ValueError("post not found")
-        live = [c for c, r in (p.get("results") or {}).items() if r.get("status") in ("scheduled", "published", "publishing", "needs_checking")]
+        live = [c for c, r in (p.get("results") or {}).items()
+                if r.get("status") in ("scheduled", "published", "publishing", "needs_checking", "bs_pending", "bs_scheduled")]
         if live:
             raise ValueError("this post is scheduled or published on " + ", ".join(CHANNEL_LABEL[c] for c in live)
-                             + ": cancel or delete it there first")
+                             + ": cancel or delete it there first (a story set in Business Suite: delete it there)")
         d["posts"] = [x for x in d["posts"] if x["id"] != post_id]
         return True
 
 
 def status(p):
-    """Overall status of a post from its channel results: failed > publishing > scheduled > published > draft."""
+    """Overall status of a post from its channel results: failed > publishing > scheduled > published > draft.
+    Story sets: bs_failed > bs_pending > bs_scheduled (all channels in Business Suite)."""
     res = p.get("results") or {}
     st = [(res.get(c) or {}).get("status") for c in p.get("channels") or []]
     st += [r.get("status") for c, r in res.items() if c not in (p.get("channels") or []) and r.get("status") in OPEN]  # unticked but open
-    for s in ("failed", "needs_checking", "missed", "not_scheduled", "publishing", "scheduled"):
+    for s in ("failed", "needs_checking", "missed", "not_scheduled", "bs_failed", "publishing", "bs_pending", "scheduled"):
         if s in st:
             return s
+    if st and all(s == "bs_scheduled" for s in st):
+        return "bs_scheduled"
     if st and all(s == "published" for s in st):
         return "published"
     if "published" in st:

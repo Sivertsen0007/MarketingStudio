@@ -241,8 +241,8 @@ def clean(key, value):
             out["slots"] = {c: plan.fmt_slots(plan.parse_slots(v)) for c, v in slots.items() if c in SOCIAL_CHANNELS}
         if "utm" in value:
             if not isinstance(value["utm"] or {}, dict):
-                raise ValueError("utm must be {facebook: true|false, linkedin: true|false}")
-            out["utm"] = {c: bool(v) for c, v in (value["utm"] or {}).items() if c in ("facebook", "linkedin")}
+                raise ValueError("utm must be {facebook: true|false, linkedin: true|false, story: true|false}")
+            out["utm"] = {c: bool(v) for c, v in (value["utm"] or {}).items() if c in ("facebook", "linkedin", "story")}
         if "utm_campaign" in value:
             from areas import _social_plan as plan  # noqa: PLC0415
             out["utm_campaign"] = plan.campaign_slug(_text(value["utm_campaign"], "utm_campaign", 100))

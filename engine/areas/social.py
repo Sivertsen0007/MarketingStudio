@@ -10,6 +10,10 @@ Test mode: SOCIAL_FAKE_PUBLISH=1 makes every publisher a FakePublisher and the m
 Mac). SOCIAL_DIR=<folder> keeps SoMe data apart (tests and the test server).
 Scheduling: Facebook through Meta's own scheduling (10 min to 30 days ahead). Instagram and LinkedIn need the VPS publisher
 job (social_publisher.py), which is OFF until the user approves it . Nothing is copied to the VPS while off.
+Story sets (format "story", with a link sticker): never through the API. Send to Business Suite (the user's button) marks
+them "bs_pending"; a browser agent reads story_queue() (MCP social_story_queue), fills Meta Business Suite's story composer
+(docs/business-suite-stories.md) and reports back with story_mark() (MCP social_story_mark). Studio itself writes nothing
+to Meta for a story.
 """
 import datetime as dt
 import json
@@ -18,6 +22,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from . import _social_checks as checks
 from . import _social_plan as plan
@@ -175,20 +180,138 @@ def link_check(url):
 def check(post, links=True):
     """The post's checks. Media facts are looked up once per check; a fully published post is history, so its media
     are not looked at again."""
-    facts = None if store.status(post) == "published" else media_facts(post)
+    facts = None if store.status(post) in ("published", "bs_scheduled") else media_facts(post)
     li = linkedin_connected() if "linkedin" in (post.get("channels") or []) else None
-    res = checks.check_post(post, store.caption_for, facts, link_check if links else None, linkedin_connected=li)
+    res = checks.check_post(post, store.caption_for, facts, link_check if links else None, linkedin_connected=li,
+                            when_check=bool(_story_open(post)) or not post.get("channels"))
     missing = [i + 1 for i, f in enumerate(facts or []) if f.get("missing")]
     if missing:
         res["problems"].append(f"media item(s) {', '.join(map(str, missing))} not found on this Mac: add the file again")
         res["ok"] = False
+    if is_story(post):
+        long_ = story_long_links(post)
+        if long_:
+            res["problems"] += long_
+            res["ok"] = False
     return res
+
+
+def is_story(p):
+    return (p or {}).get("format") == "story"
+
+
+def _story_open(p, channels=None):
+    """A story set's channels that can still be sent to Business Suite (not waiting there or scheduled there)."""
+    res = p.get("results") or {}
+    return [c for c in (channels or p.get("channels") or []) if c in (p.get("channels") or [])
+            and (res.get(c) or {}).get("status") not in ("bs_pending", "bs_scheduled")]
+
+
+# ---------- story link tracking: UTMs added to the final URL, never stored (the stored URL is what the user typed) ----------
+
+STORY_UTM_DEFAULT = "organic_social"  # the built-in utm_campaign setting: not a choice the user made
+
+
+def story_utm_on(p):
+    """Story link stickers get UTMs unless SoMe settings > Trackable links has stories off, or the set's own
+    "Trackable link" is off."""
+    return bool((store.settings().get("utm") or {}).get("story", True)) and p.get("utm", True) is not False
+
+
+def story_campaign(p):
+    """The set's utm_campaign: its own campaign field, else the SoMe utm_campaign setting (when it was changed from the
+    built-in default), else a slug of its title."""
+    if p.get("campaign"):
+        return p["campaign"]
+    s = store.settings().get("utm_campaign") or ""
+    if s and s != STORY_UTM_DEFAULT:
+        return s
+    return plan.slug(p.get("title")) or "story"
+
+
+# Instagram's link sticker does not open a long link: tested 22 Dec 2026 on a live story, 195 characters opened and 236
+# did not. The tracked link is kept to STORY_URL_MAX by dropping the least needed UTMs first (see story_final_url).
+STORY_URL_MAX = 200
+
+
+def _story_day(p):
+    t = store.parse_when(p.get("when")) if p.get("when") else None
+    return t.strftime("%d%b").lower() if t else ""
+
+
+def story_params(p, frame, channel):
+    """The UTMs for one frame on one channel: utm_content is the set's day and the frame (27dec-f3), short on purpose."""
+    day = _story_day(p)
+    return [("utm_source", channel), ("utm_medium", "story"), ("utm_campaign", story_campaign(p)),
+            ("utm_content", f"{day}-f{frame + 1}" if day else f"f{frame + 1}"), ("utm_source_platform", "marketing-studio"),
+            ("utm_creative_format", "story-link")]
+
+
+# what goes first when a tracked link is over STORY_URL_MAX
+_STORY_DROP = ("utm_creative_format", "utm_source_platform")
+
+
+def story_final_url(p, url, frame, channel):
+    """The URL that goes on the sticker for one frame on one channel (UTMs added when tracking is on). Kept to
+    STORY_URL_MAX where it can be: the extra UTMs are dropped first, then utm_content is cut to the frame number."""
+    if not url or not story_utm_on(p) or frame is None:
+        return url
+    params = story_params(p, frame, channel)
+    out = plan.add_params(url, params)
+    for name in _STORY_DROP:
+        if len(out) <= STORY_URL_MAX:
+            return out
+        params = [x for x in params if x[0] != name]
+        out = plan.add_params(url, params)
+    if len(out) > STORY_URL_MAX:
+        params = [(k, f"f{frame + 1}" if k == "utm_content" else v) for k, v in params]
+        out = plan.add_params(url, params)
+    return out
+
+
+def story_long_links(p):
+    """Problems for sticker links Instagram would not open (over STORY_URL_MAX, with tracking where it is on)."""
+    out = []
+    for lk in p.get("story_links") or []:
+        if not lk.get("url") or lk.get("frame") is None:
+            continue
+        n = max(len(story_final_url(p, lk["url"], lk["frame"], c) or "") for c in story_channels(p))
+        if n > STORY_URL_MAX:
+            out.append(f"Story link (frame {lk['frame'] + 1}): the link is {n} characters"
+                       f"{' with tracking' if story_utm_on(p) else ''}; Instagram's link sticker doesn't open links over "
+                       f"{STORY_URL_MAX}: use a shorter URL or a shorter campaign name")
+    return out
+
+
+def story_channels(p):
+    return [c for c in p.get("channels") or [] if c in store.STORY_CHANNELS] or list(store.STORY_CHANNELS)
+
+
+def story_tracking(p):
+    """For the UI and the queue: {on, campaign, links: {frame: {channel: final URL}}}."""
+    return {"on": story_utm_on(p), "campaign": story_campaign(p),
+            "links": {str(lk["frame"]): {c: story_final_url(p, lk["url"], lk["frame"], c) for c in story_channels(p)}
+                      for lk in p.get("story_links") or [] if lk.get("url") and lk.get("frame") is not None}}
+
+
+def story_track(body):
+    """Preview a tracked link before it is saved: {id (or title / campaign / utm / channels), url, frame}.
+    -> {on, campaign, urls: {channel: final URL}}. Read-only."""
+    p = store.get(body["id"]) if body.get("id") else {**store.blank(), "format": "story", **store.clean(body)}
+    p = {**p, **({"campaign": store.clean({"campaign": body["campaign"]})["campaign"]} if "campaign" in body else {})}
+    fr = int(body.get("frame") or 0)
+    url = str(body.get("url") or "").strip()
+    return {"on": story_utm_on(p), "campaign": story_campaign(p),
+            "urls": {c: story_final_url(p, url, fr, c) for c in story_channels(p)}}
 
 
 def _view(p, links=False):
     tr = tracker(p)
     final = {c: tr(c, "", p.get("link") or "")[1] for c in p.get("channels") or [] if c != "instagram" and p.get("link")}
-    return {**p, "status": store.status(p), "check": check(p, links), "final_links": final}
+    out = {**p, "status": store.status(p), "check": check(p, links), "final_links": final}
+    if is_story(p):
+        out["story_tracking"] = story_tracking(p)
+    return out
 
 
 # ---------- reading ----------
@@ -198,6 +321,11 @@ def _published(force=False):
         return _sm().published(0 if force else _sm().CACHE_TTL)
     except Exception as ex:  # noqa: BLE001 - no Meta: the calendar still shows Studio posts
         return {"posts": [], "scheduled": [], "errors": [str(ex)], "fetched_at": None}
+
+
+def _story_title(p):
+    n = len(p.get("media") or [])
+    return f"Story set ({n} frame{'s' if n != 1 else ''})" if p.get("format") == "story" else ""
 
 
 def calendar_events(posts, live_rows, live_sched, start, end):
@@ -210,7 +338,7 @@ def calendar_events(posts, live_rows, live_sched, start, end):
                 studio_ids.add(r["post_id"])
         when = (p.get("move") or {}).get("when") or p.get("when")
         if not when:
-            unplanned.append({"id": p["id"], "title": p.get("title") or (p.get("caption") or "")[:60], "channels": p.get("channels"),
+            unplanned.append({"id": p["id"], "title": p.get("title") or _story_title(p) or (p.get("caption") or "")[:60], "channels": p.get("channels"),
                               "status": store.status(p)})
             continue
         t = store.parse_when(when)
@@ -221,7 +349,8 @@ def calendar_events(posts, live_rows, live_sched, start, end):
             st = r.get("status") or "draft"
             st = "draft" if st in ("cancelled", "deleted") else st
             ev.append({"key": f"{p['id']}:{ch}", "post": p["id"], "channel": ch, "when": store.iso(t), "status": st,
-                       "title": p.get("title") or (store.caption_for(p, ch) or "")[:80], "url": r.get("url", ""),
+                       "title": p.get("title") or _story_title(p) or (store.caption_for(p, ch) or "")[:80], "url": r.get("url", ""),
+                       "format": p.get("format") or "text",
                        "moved": bool(p.get("move")), "orig_when": p.get("when") if p.get("move") else "", "source": "studio"})
     for rows, st in ((live_rows, "published"), (live_sched, "scheduled")):
         for x in rows or []:
@@ -302,7 +431,14 @@ GET = {"state": get_state, "calendar": get_calendar, "post": get_post, "publishe
        "slot": lambda q: get_slot(q), "quick_times": lambda q: get_quick_times(q), "heatmap": lambda q: get_heatmap(q),
        "library": lambda q: get_library(q), "hashtags": lambda q: get_hashtags(q), "feed": lambda q: get_feed(q),
        "analytics": lambda q: get_analytics(q), "competitors": lambda q: get_competitors(q),
-       "schedule_preview": lambda q: schedule_preview(q)}
+       "schedule_preview": lambda q: schedule_preview(q), "trips": lambda q: get_trips(q)}
+
+
+def get_trips(q):
+    """Trips for the story link picker (the trip feed set in Setup). Uses the kept copy; refresh=1 is the picker's
+    Refresh. Read-only."""
+    from . import _social_trips as tr  # noqa: PLC0415
+    return tr.trips(refresh=q.get("refresh") == "1")
 
 
 # ---------- drafts (you and Claude) ----------
@@ -323,7 +459,11 @@ def _block_checking(p, chs=None):
 
 def _editable(p):
     _block_checking(p)
-    busy = [c for c, r in (p.get("results") or {}).items() if r.get("status") in ("scheduled", "publishing")]
+    bs = [c for c, r in (p.get("results") or {}).items() if r.get("status") == "bs_scheduled"]
+    if bs:
+        raise ValueError("this story set is scheduled in Business Suite on " + ", ".join(store.CHANNEL_LABEL[c] for c in bs)
+                         + ": change or delete it there")
+    busy = [c for c, r in (p.get("results") or {}).items() if r.get("status") in ("scheduled", "publishing", "bs_pending")]
     if busy:
         raise ValueError("this post is scheduled on " + ", ".join(store.CHANNEL_LABEL[c] for c in busy) + ": cancel it first to edit it")
 
@@ -346,8 +486,16 @@ def save(body):
 
 def list_drafts():
     """For the MCP (lead adds the tool): every Studio post with status and checks. Read-only."""
-    return [{"id": p["id"], "title": p.get("title"), "channels": p.get("channels"), "when": p.get("when"), "status": store.status(p),
-             "caption": p.get("caption"), "captions": p.get("captions"), "problems": check(p, links=False)["problems"]} for p in store.posts()]
+    out = []
+    for p in store.posts():
+        row = {"id": p["id"], "title": p.get("title"), "format": p.get("format") or "text", "channels": p.get("channels"),
+               "when": p.get("when"), "status": store.status(p), "problems": check(p, links=False)["problems"]}
+        if is_story(p):
+            row.update(frames=len(p.get("media") or []), story_links=p.get("story_links") or [])
+        else:
+            row.update(caption=p.get("caption"), captions=p.get("captions"))
+        out.append(row)
+    return out
 
 
 def add_draft(change, by="claude"):
@@ -356,6 +504,14 @@ def add_draft(change, by="claude"):
     change = dict(change or {})
     for k in ("results", "move", "approved_by", "approved_at"):
         change.pop(k, None)
+    frames = change.pop("frames", None)
+    if frames is not None:  # a story set's frames, in order: paths on this Mac, https addresses or stored media
+        if not isinstance(frames, list):
+            raise ValueError("frames: a list of file paths on this Mac, https addresses or {media_id}")
+        change["media"] = [_frame_ref(x) for x in frames]
+        change.setdefault("format", "story")
+    if change.get("format") == "story" and "channels" not in change and not change.get("id"):
+        change["channels"] = list(store.STORY_CHANNELS)
     ap = change.pop("approval", None)
     if ap in ("needed", "needs_approval"):  # Claude may ask for approval, never give it or remove it
         change["approval"] = "needed"
@@ -371,12 +527,25 @@ def add_draft(change, by="claude"):
     return {"id": p["id"], "status": store.status(p), "check": check(p, links=False)}
 
 
+def _frame_ref(x):
+    """One story frame for add_draft: {media_id} already in Studio's media store, or a path / https address (stored)."""
+    if isinstance(x, dict) and x.get("media_id"):
+        return {"media_id": str(x["media_id"]), "kind": x.get("kind", "image"), "name": x.get("name", "")}
+    ref = x.get("path") or x.get("url") if isinstance(x, dict) else x
+    if not isinstance(ref, str) or not ref.strip():
+        raise ValueError("frames: each frame is a file path on this Mac, an https address or {media_id}")
+    return _resolve_media(ref.strip(), True)
+
+
 def delete_draft(body):
     store.remove(body["id"])
     return {"ok": True}
 
 
 VPS_NO_MOVE = "Posts queued on the VPS can't be moved. Cancel it, then schedule it again."
+STORY_NO_MOVE = ("This story set is with Business Suite, so it can't be moved here. Waiting: cancel it, change the time and "
+                 "send it again. Scheduled: change or delete it in Business Suite.")
+STORY_VIA_BS = "Stories go out through Meta Business Suite only: use Send to Business Suite"
 
 
 def _on_vps(p):
@@ -389,6 +558,8 @@ def move(body):
     _block_checking(p0)
     if _on_vps(p0):
         raise ValueError(VPS_NO_MOVE)
+    if any(r.get("status") in ("bs_pending", "bs_scheduled") for r in (p0.get("results") or {}).values()):
+        raise ValueError(STORY_NO_MOVE)
     done = [c for c, r in (p0.get("results") or {}).items() if (r or {}).get("status") == "published"]
     if done:  # C30: moving would shift only the channels not published yet; the post would no longer be one post
         raise ValueError("Part of this post is already published (" + ", ".join(store.CHANNEL_LABEL.get(c, c) for c in done)
@@ -450,7 +621,7 @@ def save_settings(body):
     if "slots" in body:
         ch["slots"] = {c: plan.fmt_slots(plan.parse_slots(v)) for c, v in (body["slots"] or {}).items() if c in store.CHANNELS}
     if "utm" in body:
-        ch["utm"] = {c: bool(v) for c, v in (body["utm"] or {}).items() if c in ("facebook", "linkedin")}
+        ch["utm"] = {c: bool(v) for c, v in (body["utm"] or {}).items() if c in ("facebook", "linkedin", "story")}
     if "utm_campaign" in body:
         ch["utm_campaign"] = plan.campaign_slug(body["utm_campaign"])
     if "competitors" in body:
@@ -602,6 +773,8 @@ def post_now(body):
 
     def go():
         p = store.get(body["id"])
+        if is_story(p):
+            raise ValueError(STORY_VIA_BS)
         _block_checking(p, body.get("channels") or p["channels"])
         stale = _team_recheck(body, p)
         if stale:
@@ -703,6 +876,8 @@ def schedule_preview(q):
     """For the Schedule dialog: the engine's own answer (schedule_plan) plus the shared calendar's clash warnings for
     the channels that can go (warnings only). Read-only: nothing is saved or sent."""
     p = store.get(q["id"])
+    if is_story(p):
+        raise ValueError(STORY_VIA_BS)
     chs = [x for x in str(q.get("channels") or "").split(",") if x in store.CHANNELS] or None
     pl = schedule_plan(p, chs)
     go = (pl["options"][0]["channels"] if pl["options"] else pl["channels"])
@@ -718,6 +893,8 @@ def schedule(body):
 
     def go():
         p = store.get(body["id"])
+        if is_story(p):
+            raise ValueError(STORY_VIA_BS)
         _block_checking(p, body.get("channels") or p["channels"])
         stale = _team_recheck(body, p)
         if stale:
@@ -780,6 +957,8 @@ def cancel(body):
     def go():
         p = store.get(body["id"])
         res_all = p.get("results") or {}
+        if any((r or {}).get("status") == "bs_pending" for r in res_all.values()):
+            return _cancel_bs(p, body.get("channels"))
         chs = [c for c in (body.get("channels") or p["channels"]) if (res_all.get(c) or {}).get("status") == "scheduled"]
         if not chs:
             raise ValueError("nothing is scheduled")
@@ -814,6 +993,184 @@ def cancel(body):
         p = store.get(p["id"])
         return {"ok": ok, "message": _message(out, "Cancelled"), "results": out, "post": _view(p)}
     return _guard(go)
+
+
+# ---------- story sets: Send to Business Suite (the user's button), the browser agent's queue ----------
+
+BS_VIA = "business_suite"
+STORY_W, STORY_H = checks.STORY_W, checks.STORY_H
+
+
+def story_plan(p, channels=None):
+    """What Send to Business Suite would do with this story set now. -> {when, channels, problems, warnings}."""
+    chs = _story_open(p, channels)
+    c = check(p)
+    probs = list(c["problems"])
+    if not chs:
+        probs.append("nothing to send: every ticked channel is already with Business Suite")
+    if p.get("move"):
+        probs.append("confirm or undo the calendar move first")
+    bad = [x for x in chs if x not in store.STORY_CHANNELS]
+    if bad and not any(x.startswith("LinkedIn") for x in probs):
+        probs.append("LinkedIn has no stories: untick LinkedIn")
+    return {"when": p.get("when") or "", "channels": chs, "problems": list(dict.fromkeys(probs)), "warnings": c["warnings"]}
+
+
+def send_to_bs(body):
+    """Send to Business Suite (the user's own button): check the story set, then mark each chosen channel "bs_pending"
+    (via business_suite, scheduled_for = the planned time) for the browser agent. Writes nothing to Meta."""
+    _pressed(body)
+
+    def go():
+        p = store.get(body["id"])
+        if not is_story(p):
+            raise ValueError("only story sets go to Business Suite: use Post now or Schedule for other posts")
+        _block_checking(p)
+        stale = _team_recheck(body, p)
+        if stale:
+            return stale
+        if approval_needed(p):
+            return _needs_approval(p)
+        pl = story_plan(p, body.get("channels"))
+        if pl["problems"]:
+            return {"ok": False, "message": "Not sent to Business Suite: fix the problems first.", "problems": pl["problems"],
+                    "post": _view(p)}
+        when = store.iso(store.parse_when(p["when"]))
+        at = store.iso(store.now())
+        res = {ch: {"status": "bs_pending", "via": BS_VIA, "scheduled_for": when, "error": "", "note": "", "at": at,
+                    "post_id": "", "url": ""} for ch in pl["channels"]}
+        p = _save_results(p["id"], res, lambda x: x.__setitem__("move", None))
+        names = " and ".join(store.CHANNEL_LABEL[c] for c in pl["channels"])
+        return {"ok": True, "results": res, "post": _view(p), "warnings": pl["warnings"],
+                "message": f"Sent to Business Suite for {names}, {fmt_when(when)} ({store.posting_tz_name()}). It waits there until the "
+                           "browser agent has scheduled it in Meta Business Suite. Nothing was posted."}
+    return _team(body, "Sent a story set to Business Suite", lambda: _guard(go))
+
+
+def _cancel_bs(p, channels=None):
+    """Cancel on a story set waiting for Business Suite: those channels go back to draft (nothing was made on Meta)."""
+    res_all = p.get("results") or {}
+    chs = [c for c in (channels or list(res_all)) if (res_all.get(c) or {}).get("status") == "bs_pending"]
+    if not chs:
+        raise ValueError("nothing is waiting for Business Suite")
+    out = {c: {**res_all[c], "status": "cancelled", "at": store.iso(store.now())} for c in chs}
+    p = _save_results(p["id"], out)
+    return {"ok": True, "message": "Back to draft: " + ", ".join(store.CHANNEL_LABEL[c] for c in chs)
+            + ". If the browser agent already started in Business Suite, check there.", "results": out, "post": _view(p)}
+
+
+def story_queue():
+    """For the browser agent (MCP social_story_queue): every story set with a channel waiting for Business Suite, with
+    what it needs to fill the story composer. Read-only."""
+    tz = store.posting_tz_name()
+    out = []
+    for p in store.posts():
+        if not is_story(p):
+            continue
+        res = p.get("results") or {}
+        chs = [c for c in p.get("channels") or [] if (res.get(c) or {}).get("status") == "bs_pending"]
+        if not chs:
+            continue
+        frames = []
+        for i, m in enumerate(p.get("media") or []):
+            try:
+                path, ext, kind = media_lookup(m["media_id"])
+                frames.append({"index": i, "path": str(Path(path).resolve()), "kind": kind, "ext": ext,
+                               "exists": Path(path).is_file()})
+            except (ValueError, KeyError, OSError) as ex:
+                frames.append({"index": i, "path": "", "kind": m.get("kind", "image"), "error": f"not found on this Mac: {ex}"})
+        when = store.parse_when((res.get(chs[0]) or {}).get("scheduled_for") or p.get("when"))
+        links = [{"frame": lk["frame"], "frame_number": lk["frame"] + 1, "url": lk["url"], "text": lk.get("text") or "",
+                  "final_url": {c: story_final_url(p, lk["url"], lk["frame"], c) for c in chs},
+                  "x": lk["x"], "y": lk["y"], "pixel": {"x": round(lk["x"] * STORY_W), "y": round(lk["y"] * STORY_H),
+                                                        "frame_size": f"{STORY_W}x{STORY_H}"}}
+                 for lk in p.get("story_links") or [] if lk.get("url") and lk.get("frame") is not None]
+        for fr in frames:
+            fr["link"] = next((x for x in links if x["frame"] == fr["index"]), None)
+        out.append({"id": p["id"], "title": p.get("title") or "", "channels": chs,
+                    "planned": store.iso(when) if when else "", "time_zone": tz,
+                    "planned_local": f"{when.astimezone(store.posting_tz()):%Y-%m-%d %H:%M}" if when else "",
+                    "frames": frames, "story_links": links})
+    out.sort(key=lambda x: x["planned"] or "9999")
+    return {"stories": out, "playbook": "docs/business-suite-stories.md in the Marketing Studio repository",
+            "note": "Fill Meta Business Suite's story composer by hand in the browser, then call social_story_mark. "
+                    "Nothing here posts anything."}
+
+
+def apply_link(body, by="you"):
+    """Same link on every frame: {ids: [story set ids], link: {url, text, x, y}, dry_run}. Each set that can still be
+    edited gets that link on all its frames, replacing the links it had (one save per set); sets that are with Business
+    Suite, scheduled or published are skipped. A draft change only: nothing goes anywhere.
+    -> {sets: [{id, title, frames, replaced, skipped}], frames, replaced, skipped, dry_run}"""
+    lk = store.clean_story_link({**(body.get("link") or {}), "frame": 0}) or {}
+    if not lk.get("url"):
+        raise ValueError("give the link a URL")
+    dry = bool(body.get("dry_run"))
+    out = []
+    for pid in list(dict.fromkeys(str(x) for x in body.get("ids") or [])):
+        try:
+            p = store.get(pid)
+        except ValueError:
+            out.append({"id": pid, "title": "", "frames": 0, "replaced": 0, "skipped": "not found"})
+            continue
+        row = {"id": pid, "title": p.get("title") or "", "frames": len(p.get("media") or []), "replaced": 0, "skipped": ""}
+        try:
+            if not is_story(p):
+                raise ValueError("not a story set")
+            _editable(p)
+            if not row["frames"]:
+                raise ValueError("no frames yet")
+        except ValueError as ex:
+            row.update(frames=0, skipped=str(ex))
+            out.append(row)
+            continue
+        row["replaced"] = len([x for x in p.get("story_links") or [] if x.get("url") or x.get("text")])
+        if not dry:
+            links = [{**lk, "frame": i, "media_id": m.get("media_id", "")} for i, m in enumerate(p["media"])]
+            store.save({"id": pid, "story_links": links}, by)
+        out.append(row)
+    return {"sets": out, "frames": sum(r["frames"] for r in out), "replaced": sum(r["replaced"] for r in out),
+            "skipped": [r for r in out if r["skipped"]], "dry_run": dry}
+
+
+def story_mark(body, by="claude"):
+    """The browser agent's report (MCP social_story_mark): bs_pending -> bs_scheduled (with an optional note / screenshot
+    path) or bs_failed (the note is the error). Only moves bs_pending channels; never publishes anything.
+    body: {id, channel: facebook | instagram | "all", status: bs_scheduled | bs_failed, note, screenshot}"""
+    st = body.get("status")
+    if st not in ("bs_scheduled", "bs_failed"):
+        raise ValueError('status must be "bs_scheduled" or "bs_failed"')
+    ch = body.get("channel") or "all"
+    if ch != "all" and ch not in store.STORY_CHANNELS:
+        raise ValueError('channel must be "instagram", "facebook" or "all"')
+    note = str(body.get("note") or "").strip()[:500]
+    if st == "bs_failed" and not note:
+        raise ValueError("say what went wrong in note")
+    shot = str(body.get("screenshot") or "").strip()[:500]
+    done = []
+
+    def upd(p):
+        if not is_story(p):
+            raise ValueError("this post is not a story set")
+        res = p.setdefault("results", {})
+        chs = [c for c in res if res[c].get("status") == "bs_pending"] if ch == "all" else [ch]
+        bad = [c for c in chs if (res.get(c) or {}).get("status") != "bs_pending"]
+        if bad or not chs:
+            raise ValueError("only story sets waiting for Business Suite (bs_pending) can be marked; "
+                             + (", ".join(f"{store.CHANNEL_LABEL[c]} is {(res.get(c) or {}).get('status') or 'draft'}" for c in bad)
+                                or "nothing is waiting"))
+        at = store.iso(store.now())
+        for c in chs:
+            r = {**res[c], "status": st, "at": at, "note": note if st == "bs_scheduled" else "", "by": by}
+            r["error"] = note if st == "bs_failed" else ""
+            if shot:
+                r["screenshot"] = shot
+            res[c] = r
+            done.append(c)
+    p = store.update(str(body.get("id") or ""), upd)
+    return {"ok": True, "id": p["id"], "channels": done, "status": store.status(p),
+            "message": f"Marked {', '.join(store.CHANNEL_LABEL[c] for c in done)} as "
+                       + ("scheduled in Business Suite." if st == "bs_scheduled" else "failed in Business Suite.")}
 
 
 def delete_post(body):
@@ -966,6 +1323,24 @@ def approve(body):
 
     def upd(p):
         p.update(approval="approved", approved_by="you", approved_at=store.iso(store.now()))
+    return _view(store.update(body["id"], upd))
+
+
+def unapprove(body):
+    """Take an approval back (the user's own button): the post needs approving again before it goes out. Not while it is
+    being sent or is already out (scheduled, waiting for Business Suite, published)."""
+    _pressed(body)
+    p = store.get(body["id"])
+    busy = [c for c, r in (p.get("results") or {}).items()
+            if r.get("status") in ("scheduled", "publishing", "published", "bs_pending", "bs_scheduled")]
+    if busy:
+        raise ValueError("this post is already on its way on " + ", ".join(store.CHANNEL_LABEL[c] for c in busy)
+                         + ": cancel it first to take the approval back")
+
+    def upd(x):
+        x["approval"] = "needed"
+        x.pop("approved_by", None)
+        x.pop("approved_at", None)
     return _view(store.update(body["id"], upd))
 
 
@@ -1323,7 +1698,7 @@ def get_feed(q):
     planned = []
     for p in store.posts():
         r = (p.get("results") or {}).get("instagram") or {}
-        if "instagram" not in (p.get("channels") or []) or r.get("status") == "published" or not p.get("media"):
+        if "instagram" not in (p.get("channels") or []) or r.get("status") == "published" or not p.get("media") or is_story(p):
             continue
         m = p["media"][0]
         planned.append({"post": p["id"], "when": p.get("when") or "", "status": r.get("status") or "draft",
@@ -1416,9 +1791,9 @@ def refresh(body):
 POST = {"save": save, "delete_draft": delete_draft, "move": move, "discard_move": discard_move, "confirm_move": confirm_move,
         "media": media_upload, "settings": save_settings, "post_now": post_now, "schedule": schedule, "cancel": cancel,
         "delete_post": delete_post, "boost": boost, "linkedin_test": linkedin_test, "refresh": refresh,
-        "approve": approve, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
+        "approve": approve, "unapprove": unapprove, "add_to_queue": add_to_queue, "csv_preview": csv_preview, "csv_import": csv_import,
         "library_save": library_save, "library_remove": library_remove, "autolist_fill": autolist_fill, "report": report,
-        "test_tick": test_tick, "check_again": check_again,
+        "test_tick": test_tick, "check_again": check_again, "send_to_bs": send_to_bs, "apply_link": apply_link, "story_track": story_track,
         "check": lambda b: check(store.get(b["id"]) if b.get("id") and not b.get("post") else {**store.blank(), **store.clean(b.get("post") or {})})}
 
 

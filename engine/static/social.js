@@ -1,5 +1,7 @@
 // SoMe area of Marketing Studio: calendar, post editor with checks and phone previews, published posts with insights.
 // Post now / Schedule / Cancel / Delete run only from these buttons (they send pressed:"user"); Claude has no tool for them.
+// Story sets (post type Story) never go through the API: Send to Business Suite (also pressed:"user") marks them waiting for
+// a browser agent that schedules them in Meta Business Suite (docs/business-suite-stories.md).
 (() => {
 const A = "/api/area/social/";
 const PROG = "/api/progress?key=social";
@@ -160,6 +162,128 @@ const CSS = `
 .so-lib textarea{margin:8px 0 0}
 .so-lib details summary{cursor:pointer;color:var(--accent);font-weight:600}
 .so-alposts{max-height:200px;overflow:auto;border:1px solid var(--line);border-radius:var(--r);padding:6px 10px;margin:8px 0}
+.so-st.bs_pending,.so-st.bs_failed{background:var(--warn-bg);color:var(--warn)}.so-st.bs_failed{background:var(--bad-bg);color:var(--bad-text)}.so-st.bs_scheduled{background:var(--accent-bg);color:var(--accent)}
+:is(.so-day,.so-slot) .so-ev .so-st.bs_pending{background:var(--c4)}:is(.so-day,.so-slot) .so-ev .so-st.bs_scheduled{background:var(--accent)}:is(.so-day,.so-slot) .so-ev .so-st.bs_failed{background:var(--bad)}
+.so-ev .so-sty{font-size:10px;font-weight:700;color:var(--muted);margin-right:4px;letter-spacing:.3px}
+.so-mi .n{position:absolute;top:3px;left:3px;background:var(--overlay);color:var(--ink-text);border-radius:var(--r-pill);padding:0 6px;font-size:10.5px;line-height:18px}
+.so-mi .r{position:absolute;bottom:3px;right:3px;padding:0 6px;font-size:11px;line-height:18px;height:18px}
+.so-mi.lk{box-shadow:0 0 0 2px var(--accent)}
+.so-mi video{width:100%;height:100%;object-fit:cover}
+.so-story{display:flex;gap:16px;align-items:flex-start;flex-wrap:wrap}
+.so-sfi{flex:1;min-width:160px;font-size:12.5px;color:var(--text2)}
+.so-sfi p{margin:0 0 6px}
+.so-ph{--w:270px;flex:none;width:var(--w);outline:none}
+.so-ph.big{--w:300px}
+.so-ph:focus-visible .so-phs{box-shadow:0 0 0 3px var(--accent-soft),var(--sh-pop)}
+.so-phs{position:relative;width:100%;aspect-ratio:9/16;border-radius:var(--r-xl);overflow:hidden;background:var(--ink);box-shadow:var(--sh-pop);touch-action:none;user-select:none;cursor:pointer}
+.so-phs>img,.so-phs>video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none}
+.so-phs .none{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:20px;color:var(--on-accent);font-size:12.5px;font-weight:600}
+.so-phs::before{content:"";position:absolute;left:0;right:0;top:0;height:22%;background:linear-gradient(var(--overlay),transparent);pointer-events:none;z-index:1}
+.so-phs .bars{position:absolute;left:8px;right:8px;top:8px;display:flex;gap:3px;z-index:2}
+.so-phs .bars span{flex:1;height:2.5px;border-radius:var(--r-pill);background:var(--glass);overflow:hidden}
+.so-phs .bars i{display:block;height:100%;width:0;background:var(--on-accent)}
+.so-phs .bars .done i,.so-phs .bars .cur i{width:100%}
+.so-phs .bars .cur.run i{width:0;animation:soFill var(--dur,5s) linear forwards}
+@keyframes soFill{to{width:100%}}
+.so-phs .acct{position:absolute;left:9px;right:9px;top:17px;display:flex;align-items:center;gap:5px;color:var(--on-accent);font-size:10.5px;font-weight:600;z-index:2;pointer-events:none;opacity:.92;text-shadow:0 1px 2px var(--overlay)}
+.so-phs .acct .av{width:18px;height:18px;border-radius:50%;background:linear-gradient(135deg,var(--ch-ig),var(--violet))}
+.so-phs .acct .tm{font-weight:500;opacity:.8}
+.so-ph.mini .acct{top:14px;font-size:9.5px}.so-ph.mini .acct .av{width:14px;height:14px}.so-ph.mini .acct .tm{display:none}
+.so-ph.mini .bars{top:6px;left:6px;right:6px}.so-ph.mini .ldots{top:10px;left:6px;right:6px}
+.so-phs .band{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:center;background:color-mix(in srgb,var(--bad) 30%,transparent);color:var(--on-accent);font-size:10px;font-weight:700;letter-spacing:.3px;pointer-events:none;opacity:0;transition:opacity var(--t) var(--ease);z-index:2}
+.so-phs .band.top{top:0;height:8%}.so-phs .band.bot{bottom:0;height:18%}
+.so-ph.dragging .band{opacity:1}
+.so-phs .guide{position:absolute;background:var(--on-accent);opacity:0;pointer-events:none;z-index:2;box-shadow:0 0 0 .5px var(--accent)}
+.so-phs .guide.v{left:50%;top:0;bottom:0;width:1px}.so-phs .guide.h{top:50%;left:0;right:0;height:1px}
+.so-phs .guide.on{opacity:.9}
+.so-phf{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px;font-size:12px;font-weight:500;color:var(--muted)}
+.so-phf button{height:26px;padding:0 9px;font-size:12px}
+.so-phs .stk{position:absolute;transform:translate(-50%,-50%);display:inline-flex;align-items:center;gap:6px;max-width:86%;height:34px;padding:0 13px 0 10px;border-radius:var(--r-md);background:var(--on-accent);color:var(--ink);font-size:13px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;box-shadow:var(--sh-pop);z-index:3;cursor:default}
+.so-phs .stk svg{flex:none;width:15px;height:15px;fill:none;stroke:var(--accent);stroke-width:2.4;stroke-linecap:round}
+.so-phs .stk span{overflow:hidden;text-overflow:ellipsis}
+.so-phs .stk.edit{cursor:grab}.so-ph.dragging .stk{cursor:grabbing}
+.so-phs .stk.out{outline:3px solid var(--bad);outline-offset:2px}
+.so-phs .nav{position:absolute;top:calc(50% - 16px);width:28px;height:32px;padding:0;border:0;border-radius:var(--r-pill);background:var(--overlay);color:var(--on-accent);box-shadow:none;font-size:17px;line-height:1;z-index:4;opacity:.75}
+.so-phs .nav:hover{opacity:1;background:var(--overlay)}.so-phs .nav.prev{left:6px}.so-phs .nav.next{right:6px}.so-phs .nav[disabled]{display:none}
+.so-phs .play{position:absolute;right:8px;bottom:8px;height:26px;padding:0 10px;border:0;border-radius:var(--r-pill);background:var(--overlay);color:var(--on-accent);box-shadow:none;font-size:11.5px;font-weight:700;z-index:4}
+.so-phs .play:hover{background:var(--overlay)}
+.so-phs .fno{position:absolute;left:8px;bottom:8px;height:22px;line-height:22px;padding:0 8px;border-radius:var(--r-pill);background:var(--overlay);color:var(--on-accent);font-size:10.5px;font-weight:600;z-index:4;pointer-events:none}
+.so-phs .ldots{position:absolute;left:8px;right:8px;top:13px;display:flex;gap:3px;z-index:2;pointer-events:none}
+.so-phs .ldots span{flex:1;display:flex;justify-content:center}
+.so-phs .ldots span.on::before{content:"";width:5px;height:5px;border-radius:50%;background:var(--on-accent);box-shadow:0 0 0 1.5px var(--accent)}
+.so-lp{margin-top:8px;padding:10px 12px;border-radius:var(--r-md);background:var(--head);display:flex;flex-direction:column;gap:8px;font-size:12.5px;color:var(--text2)}
+.so-lp .hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.so-lp .hd button{height:28px;padding:0 10px;font-size:12px;white-space:nowrap;flex:none}
+.so-lp label{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
+.so-lp .row{display:flex;gap:6px;margin-top:3px}.so-lp .row input{flex:1;min-width:0}.so-lp .row button{height:32px;padding:0 10px;font-size:12px;white-space:nowrap}
+.so-lp label>input{width:100%;margin-top:3px}
+.so-lp .qp{display:flex;gap:4px;flex-wrap:wrap;align-items:center;font-size:11.5px;color:var(--muted)}
+.so-lp .qp .chip{border:0;cursor:pointer;font-weight:600;font-size:11px;height:22px;padding:0 8px;border-radius:var(--r-pill);background:var(--accent-bg);color:var(--accent);max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-lp .so-cnt{margin-top:-4px}
+.so-lp .trk{display:flex;flex-direction:column;gap:4px;font-size:11.5px;color:var(--muted)}.so-lp .trk:empty{display:none}
+.so-lp .trk .row1{display:flex;align-items:center;gap:6px;min-width:0}.so-lp .trk .lab{flex:none;font-weight:600}
+.so-lp .trk code{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11px;background:var(--sunken);border-radius:var(--r-xs);padding:2px 6px;color:var(--text2)}
+.so-lp .trk button{flex:none;height:24px;padding:0 8px;font-size:11.5px}
+.so-lp .trk .note{color:var(--ok-text);font-weight:600}.so-lp .trk .off{color:var(--warn);font-weight:600}
+.so-tpbar{display:flex;gap:8px;flex-wrap:wrap}.so-tpbar input[type=search]{flex:1;min-width:180px}
+.so-tplist{max-height:min(60vh,520px);overflow:auto;display:flex;flex-direction:column;gap:2px;min-width:min(620px,80vw)}
+.so-tp{display:flex;align-items:center;gap:10px;width:100%;height:auto;min-height:56px;padding:6px 8px;border:0;border-radius:var(--r-md);background:transparent;box-shadow:none;text-align:left;font-weight:500}
+.so-tp:hover,.so-tp:focus-visible{background:var(--hover)}
+.so-tp img,.so-tp .noimg{flex:none;width:44px;height:44px;border-radius:var(--r-sm);object-fit:cover;background:var(--sunken)}
+.so-tp .tt{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}.so-tp .tt b{font-size:13px;color:var(--text);font-weight:600}.so-tp .tt span{font-size:12px;color:var(--muted)}
+.so-tp .pr{flex:none;font-size:12.5px;color:var(--text2);text-align:right}.so-tp .pr b{color:var(--ok-text)}.so-tp .pr s{color:var(--muted)}
+.so-phw{font-size:12px;font-weight:600;color:var(--bad-text);min-height:0;margin-top:6px}.so-phw.soft{color:var(--warn)}
+.so-stw{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:16px;padding:0 16px 16px;align-items:start}
+.so-stl{min-width:0;display:flex;flex-direction:column;gap:16px}
+.so-dsec{display:flex;flex-direction:column;gap:16px}
+.so-dsech{position:sticky;top:var(--sth,0);z-index:4;background:var(--panel);display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:12px 0;border-bottom:1px solid var(--line2)}
+.so-dsech .so-sday{font-weight:600;font-size:14px;color:var(--text);padding:0}.so-dsech .tz{font-weight:500;color:var(--muted);font-size:12.5px}
+.so-dsech .cnt{font-size:12.5px;color:var(--muted);font-weight:500}
+.so-dsech button{height:30px;padding:0 10px;font-size:12.5px;margin-left:auto}
+.so-set{display:flex;flex-direction:column;gap:12px}
+.so-seth{display:flex;align-items:center;gap:8px 16px;flex-wrap:wrap}
+.so-seth .l{display:flex;align-items:center;gap:10px;flex-wrap:nowrap;min-width:min(560px,100%);flex:1}
+.so-seth .l>*{flex:none}.so-seth .l>.t{flex:0 1 auto;min-width:120px}
+.so-seth .t{font-size:13.5px;font-weight:600;color:var(--text);max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.so-seth .w{font-size:12.5px;font-weight:500;color:var(--text2)}.so-seth .w .mac{color:var(--muted)}
+.so-seth .cl{display:inline-flex;gap:4px}.so-seth .n{font-size:12.5px;color:var(--muted);font-weight:500}
+.so-seth .r{display:flex;gap:4px;align-items:center;flex-wrap:wrap}
+.so-seth .r button{height:30px;padding:0 10px;font-size:12.5px}
+.so-seth button.icon{width:30px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+.so-seth button.icon svg{width:16px;height:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.so-seth button.appr.on{background:var(--ok-bg);color:var(--ok-text);box-shadow:none}
+.so-seth .pr{flex-basis:100%;font-size:12px;font-weight:500;color:var(--bad-text);background:var(--bad-bg);border-radius:var(--r-sm);padding:6px 8px}
+.so-fgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(148px,1fr));gap:16px}
+.so-fgrid .so-fc{width:auto;min-width:0;display:flex;flex-direction:column;gap:6px;border-radius:var(--r-xl)}
+.so-fc .so-ph.mini{--w:100%}
+.so-fc.sel .so-phs{box-shadow:0 0 0 3px var(--accent),var(--sh-pop)}
+.so-fcl{display:flex;align-items:center;gap:6px;min-height:24px;font-size:12px;color:var(--muted);font-weight:500}
+.so-fcl .dot{flex:none;width:8px;height:8px;border-radius:50%}.so-fcl .dot.bad{background:var(--bad)}.so-fcl .dot.warn{background:var(--warn-dot)}
+.so-fcl .chip{border:0;cursor:pointer;height:24px;padding:0 9px;border-radius:var(--r-pill);background:var(--accent-bg);color:var(--accent);font-size:11.5px;font-weight:600;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;box-shadow:none}
+.so-fcl .add{height:24px;padding:0 8px;font-size:11.5px;margin-left:auto}
+.so-stp{position:sticky;top:calc(var(--sth,0px) + 16px);max-height:calc(100vh - var(--sth,0px) - 230px);min-height:260px;overflow:auto;background:var(--head);border-radius:var(--r-lg);margin-top:16px}
+.so-stpi{padding:16px;display:flex;flex-direction:column;gap:12px}
+.so-stpi h3{margin:0;font-size:14px;font-weight:600;color:var(--text)}
+.so-stpi .hd{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}.so-stpi .hd>div{display:flex;flex-direction:column;gap:2px;min-width:0}
+.so-stpi .hd b{font-size:13.5px;color:var(--text);font-weight:600}
+.so-stpi .hd .close,.so-stpi .nav button{height:28px;padding:0 9px;font-size:12px}
+.so-stpi .nav{display:flex;justify-content:space-between}
+.so-stpi .days{display:flex;gap:6px;flex-wrap:wrap}.so-stpi .days button{height:28px;padding:0 10px;font-size:12px;background:var(--panel);box-shadow:var(--sh-1)}
+.so-stpi .so-lp{margin-top:0;background:var(--panel)}
+.so-stpi .camp{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}.so-stpi .camp input{width:100%;margin-top:3px}
+.so-ph.selv{--w:210px;margin:0 auto}
+@media (max-width:1100px){.so-stw{grid-template-columns:minmax(0,1fr)}.so-stp{position:static;max-height:none}}
+.so-frames{display:flex;gap:12px;align-items:flex-start}
+.so-ph.sm{--w:200px}.so-ph.sm .acct{font-size:11px}.so-ph.sm .stk{height:30px;font-size:12px;padding:0 10px 0 8px}
+.so-play{display:flex;justify-content:center}
+.so-slpos{border:0;padding:0;margin:0;display:flex;flex-direction:column;gap:6px}.so-slpos legend{font-size:11.5px;font-weight:600;color:var(--muted);padding:0;margin-bottom:4px}
+.so-slpos label{display:flex;gap:6px;align-items:center;font-size:12.5px;font-weight:500;color:var(--text)}
+.so-stbar{position:sticky;top:0;z-index:5;display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 18px;margin:0 0 4px;background:var(--panel);border-bottom:1px solid var(--line2)}
+.so-stbar .cnt{font-size:13px;font-weight:600;color:var(--text);margin-right:auto}
+.so-stbar input[type=search]{width:200px}
+.so-ci{display:inline-flex;align-items:center;justify-content:center;width:24px;height:20px;border-radius:var(--r-xs);font-size:10.5px;font-weight:700;color:var(--on-accent)}
+.so-ci.instagram{background:var(--ch-ig)}.so-ci.facebook{background:var(--ch-fb)}.so-ci.linkedin{background:var(--ch-li)}
+.so-st.approved{background:var(--ok-bg);color:var(--ok-text)}
 `;
 
 const pad = n => String(n).padStart(2, "0");
@@ -171,9 +295,13 @@ const fmtDate = s => s ? window.studioFmt.dateTime(s) : "";  // 25 Nov 2026, 14:
 const num = v => v == null || v === "" ? "" : Number(v).toLocaleString("en-GB");
 const mondayOf = d => { const x = new Date(d); x.setHours(0,0,0,0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x };
 // U22: statuses are shown capitalised ("Scheduled", "Needs checking"), like Email and Ads; the class keeps the raw value
-const stWord = s => { const t = String(s ?? "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1) };
+const BSW = {bs_pending: "Waiting for Business Suite", bs_scheduled: "Scheduled in Business Suite", bs_failed: "Business Suite failed"};
+const stWord = s => { if (BSW[s]) return BSW[s]; const t = String(s ?? "").replace(/_/g, " "); return t.charAt(0).toUpperCase() + t.slice(1) };
+const isStory = p => p && p.format === "story";
+// as _social_checks: the sticker's centre outside STORY_SAFE is a problem, outside STORY_COMFORT only a warning
+const STORY_SAFE = {x: [0.04, 0.96], y: [0.08, 0.82]}, STORY_COMFORT = {x: [0.06, 0.94], y: [0.14, 0.78]}, LINK_Y = 0.75;
 const stChip = s => `<span class="so-st ${esc(String(s).replace(/ .*/, ""))}">${esc(stWord(s))}</span>`;
-const mediaUrl = id => "/api/meta/media?" + qs({acct: "meta", id});
+const mediaUrl = id => "/api/social/media?" + qs({id});  // stored SoMe files: shown without a Meta ad account
 const sapi = (k, body) => api(A + k, body);
 // ---- the posting time zone (SoMe settings, shared with Email; default Europe/London): the editor's time field, quick
 // picks, queue slots and the best time are wall-clock times there, whatever zone this Mac is in ----
@@ -192,6 +320,18 @@ function fromZone(wall, tz){  // "YYYY-MM-DDTHH:MM" as a wall-clock time in tz -
 }
 const zoneTime = (v, tz) => { const d = new Date(v); return isNaN(d) ? "" : d.toLocaleString("en-GB", {timeZone: tz, weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit"}) };
 const macNote = v => v && MAC_TZ && MAC_TZ !== ptz() ? `This Mac (${MAC_TZ}): ${zoneTime(v, MAC_TZ)}` : "";
+// "Sat 2 Jan, 18:00 London (01:00 your time)": the posting time zone first, this Mac's time only when it differs
+const tzCity = tz => String(tz || "").split("/").pop().replace(/_/g, " ");
+function bothTimes(v, html){
+  const d = new Date(v); if (!v || isNaN(d)) return "No time yet";
+  const day = tz => d.toLocaleString("en-GB", {timeZone: tz, weekday: "short", day: "numeric", month: "short"});
+  const hm = tz => d.toLocaleString("en-GB", {timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23"});
+  const tz = ptz(), main = `${day(tz)}, ${hm(tz)} ${tzCity(tz)}`;
+  if (!MAC_TZ || (day(MAC_TZ) === day(tz) && hm(MAC_TZ) === hm(tz))) return html ? esc(main) : main;
+  const mac = `${day(MAC_TZ) === day(tz) ? "" : day(MAC_TZ) + ", "}${hm(MAC_TZ)} your time`;
+  return html ? `${esc(main)} <span class="mac">(${esc(mac)})</span>` : `${main} (${mac})`;
+}
+const hmIn = (v, tz) => { const d = new Date(v); return isNaN(d) ? "" : d.toLocaleString("en-GB", {timeZone: tz, hour: "2-digit", minute: "2-digit", hourCycle: "h23"}) };
 // characters as the server counts them (code points), and Instagram's hashtags (caption + first comment), as _social_checks.py
 const nChars = t => [...String(t || "")].length;
 const nTags = t => (String(t || "").match(/(^|[^\p{L}\p{N}_])#[\p{L}\p{N}_]+/gu) || []).length;
@@ -208,13 +348,13 @@ function render(el){
       <button id="soSet">SoMe settings</button>
       <button class="primary" id="soNew">New post</button></div></div>
     <div class="toolbar so-bar">
-      <div class="so-seg" id="soView"><button data-v="calendar">Calendar</button><button data-v="list">List</button><button data-v="feed">Feed</button><button data-v="published">Published</button><button data-v="analytics">Analytics</button><button data-v="library">Library</button></div>
+      <div class="so-seg" id="soView"><button data-v="calendar">Calendar</button><button data-v="stories">Stories</button><button data-v="list">List</button><button data-v="feed">Feed</button><button data-v="published">Published</button><button data-v="analytics">Analytics</button><button data-v="library">Library</button></div>
       <span id="soCalCtl" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
         <div class="so-seg" id="soMode"><button data-m="month">Month</button><button data-m="week">Week</button><button data-m="day">Day</button></div>
         <button id="soPrev" class="so-nav" title="Previous" aria-label="Previous">‹</button><button id="soToday">Today</button><button id="soNext" class="so-nav" title="Next" aria-label="Next">›</button>
         <span class="so-title" id="soTitle"></span>
         <select id="soFCh" title="Channel"><option value="">All channels</option>${CHS.map(c => `<option value="${c}">${CH[c]}</option>`).join("")}</select>
-        <select id="soFSt" title="Status"><option value="">All statuses</option>${["draft","scheduled","published","failed","missed","needs_checking","not_scheduled"].map(s => `<option value="${s}">${s[0].toUpperCase() + s.slice(1).replace("_", " ")}</option>`).join("")}</select></span>
+        <select id="soFSt" title="Status"><option value="">All statuses</option>${["draft","scheduled","published","failed","missed","needs_checking","not_scheduled","bs_pending","bs_scheduled","bs_failed"].map(s => `<option value="${s}">${esc(stWord(s))}</option>`).join("")}</select></span>
       <span id="soPubCtl" style="display:none;gap:8px;align-items:center">
         <select id="soPubDays"><option value="7">Last 7 days</option><option value="14">Last 14 days</option><option value="30" selected>Last 30 days</option><option value="90">Last 90 days</option></select>
         <select id="soPubCh"><option value="">Facebook + Instagram</option><option value="facebook">Facebook</option><option value="instagram">Instagram</option></select>
@@ -267,7 +407,7 @@ function draw(){
   document.getElementById("soMode").style.display = SO.view === "calendar" ? "" : "none";
   document.getElementById("soPubCtl").style.display = SO.view === "published" ? "flex" : "none";
   if (cal) loadCalendar(); else if (SO.view === "published") loadPublished(); else if (SO.view === "feed") loadFeed();
-  else if (SO.view === "analytics") loadAnalytics(); else loadLibrary();
+  else if (SO.view === "analytics") loadAnalytics(); else if (SO.view === "stories") loadStories(); else loadLibrary();
 }
 
 // ---------- calendar (month / week / day) and list ----------
@@ -287,19 +427,19 @@ async function loadCalendar(){
   try { SO.cal = await sapi("calendar?" + qs({start: localISO(s), end: localISO(e)})) } catch(err) { byId("soMain").innerHTML = `<div class="so-prob">${esc(err.message)}</div>`; return }
   drawCal();
 }
-function drawCal(){ if (!SO.cal) return; if (SO.view === "list") drawList(); else drawCalendar() }
+function drawCal(){ if (!SO.cal || !["calendar", "list"].includes(SO.view)) return; /* a late answer after a view switch */ if (SO.view === "list") drawList(); else drawCalendar() }
 const shown = ev => (!SO.fch || ev.channel === SO.fch) && (!SO.fst || (ev.moved ? "draft" : ev.status) === SO.fst);
 function evHTML(ev){
   // C30: a post with any channel already published can't move (the move would shift its other channels' time only)
   const partly = ev.post && ((SO.cal && SO.cal.events) || []).some(z => z.post === ev.post && z.status === "published");
-  const t = new Date(ev.when), drag = ev.source === "studio" && ev.status !== "published" && !partly;
+  const t = new Date(ev.when), drag = ev.source === "studio" && !["published", "bs_pending", "bs_scheduled"].includes(ev.status) && !partly;
   return `<button class="so-ev ${esc(ev.channel)} ${ev.moved ? "moved" : ""}" data-ev="${esc(ev.key)}" ${drag ? `draggable="true"` : ""}
-    title="${esc(CH[ev.channel] + " · " + stWord(ev.status) + " · " + fmtDate(ev.when) + (ev.moved ? " (moved, not confirmed)" : "") + "\n" + ev.title)}"><span class="t">${pad(t.getHours())}:${pad(t.getMinutes())}</span>${esc(ev.title || "(no text)")}${stChip(ev.moved ? "moved" : ev.status)}</button>`;
+    title="${esc(CH[ev.channel] + " · " + stWord(ev.status) + " · " + (ev.format === "story" ? bothTimes(ev.when) : fmtDate(ev.when)) + (ev.moved ? " (moved, not confirmed)" : "") + "\n" + ev.title)}"><span class="t">${ev.format === "story" ? hmIn(ev.when, ptz()) : `${pad(t.getHours())}:${pad(t.getMinutes())}`}</span>${ev.format === "story" ? `<span class="so-sty">STORY</span>` : ""}${esc(ev.title || "(no text)")}${stChip(ev.moved ? "moved" : ev.status)}</button>`;
 }
 function calHead(c){
   const moved = [...new Set(c.events.filter(e => e.moved).map(e => e.post))];
   let h = `<div class="so-legend">${CHS.map(k => `<span><span class="so-dot" style="background:var(--so-${k === "facebook" ? "fb" : k === "instagram" ? "ig" : "li"})"></span>${CH[k]}</span>`).join("")}
-    <span>Status: ${["draft","scheduled","published","failed","missed"].map(stChip).join(" ")}</span><span>Click an empty day or hour to plan a post there. Drag a post to move it; the move waits for your OK.</span></div>`;
+    <span>Status: ${["draft","scheduled","published","failed","missed"].map(stChip).join(" ")}</span><span>Stories: ${["bs_pending","bs_scheduled"].map(stChip).join(" ")}</span><span>Click an empty day or hour to plan a post there. Drag a post to move it; the move waits for your OK.</span></div>`;
   if (c.errors && c.errors.length) h += `<div class="so-warn" style="margin:6px 14px">Meta: ${esc(c.errors.join("; "))}</div>`;
   if (moved.length) h += `<div class="so-pending"><b>${moved.length} moved post(s) not confirmed yet.</b>${moved.map(id => { const ev = c.events.find(e => e.post === id && e.moved);
       return `<span>${esc((ev.title || "").slice(0, 40))} → ${esc(fmtDate(ev.when))} <button class="primary" data-cm="${esc(id)}">Confirm</button> <button data-dm="${esc(id)}">Undo move</button></span>` }).join("")}</div>`;
@@ -365,6 +505,7 @@ function wireCal(main){
     const t = e.target.closest("[data-day]"); if (!t) return; e.preventDefault(); t.classList.remove("over");
     const x = SO.cal.events.find(z => z.key === e.dataTransfer.getData("text/plain")); if (!x || !x.post) return;
     if (SO.cal.events.some(z => z.post === x.post && z.status === "published")) return toast("Part of this post is already published, so it can't be moved. Open it to change the other channels.");
+    if (SO.cal.events.some(z => z.post === x.post && ["bs_pending", "bs_scheduled"].includes(z.status))) return toast("This story set is with Business Suite, so it can't be moved here.");
     const old = new Date(x.when), [y, m, d] = t.dataset.day.split("-").map(Number);
     const nw = new Date(y, m - 1, d, t.dataset.hour !== undefined ? +t.dataset.hour : old.getHours(), old.getMinutes());
     if (+nw === +old) return;
@@ -444,32 +585,36 @@ async function openPost(id, pre){
   const side = byId("soSide"); side.classList.add("on");
   if (!SO.lib) sapi("library").then(l => { SO.lib = l; if (SO.post) drawEditor() }).catch(() => {});
   if (!SO.tags) sapi("hashtags").then(t => { SO.tags = t; if (SO.post) drawEditor() }).catch(() => { SO.tags = [] });
-  if (!id){ SO.post = {id: null, title: "", channels: ["facebook", "instagram"], when: "", caption: "", captions: {}, first_comment: "", hashtags: "", link: "", alt_text: "", location: "", media: [], format: "text", guest_photos: false, consent_confirmed: false, approval: "", note: "", utm: true, results: {}, status: "draft", check: null, final_links: {}, ...(pre || {})}; SO.tab = "all"; SO.quick = null; return drawEditor() }
+  if (!id){ SO.post = {id: null, title: "", channels: ["facebook", "instagram"], when: "", caption: "", captions: {}, first_comment: "", hashtags: "", link: "", alt_text: "", location: "", media: [], format: "text", story_links: [], guest_photos: false, consent_confirmed: false, approval: "", note: "", utm: true, results: {}, status: "draft", check: null, final_links: {}, ...(pre || {})}; SO.tab = "all"; SO.quick = null; return drawEditor() }
   side.innerHTML = `<div class="empty">Loading ...</div>`;
   try { SO.post = await sapi("post?" + qs({id})) } catch(e) { side.innerHTML = `<div class="so-prob">${esc(e.message)}</div>`; return }
   if (window.TeamReviews) TeamReviews.ownerNote([`social/${id}`, "social"]); // [team reviews] "Owned by ..."
   SO.tab = "all"; SO.quick = null; drawEditor();
 }
-const locked = p => Object.values(p.results || {}).some(r => ["scheduled", "publishing"].includes(r.status));
+const locked = p => Object.values(p.results || {}).some(r => ["scheduled", "publishing", "bs_pending", "bs_scheduled"].includes(r.status));
+const bsOpen = p => p.channels.filter(c => !["bs_pending", "bs_scheduled"].includes(((p.results || {})[c] || {}).status));
 function drawEditor(){
-  const p = SO.post, side = byId("soSide"), ro = locked(p), dis = ro ? "disabled" : "";
+  const p = SO.post, side = byId("soSide"), ro = locked(p), dis = ro ? "disabled" : "", story = isStory(p);
+  if (story) syncLinks(p);
   const li = SO.state && SO.state.linkedin_connected;
   const txt = SO.tab === "all" ? p.caption : ((p.captions || {})[SO.tab] ?? "");
   const res = Object.entries(p.results || {});
   const whenVal = p.when && !isNaN(new Date(p.when)) ? zoneISO(new Date(p.when), ptz()) : "";
   side.innerHTML = `<div class="so-ed" ${p.id ? `data-team-coll="social" data-team-id="${esc(p.id)}" data-team-label="${esc(p.title || (p.caption || "").slice(0, 60))}"` : ""}>
     <div class="so-edh"><h3>${p.id ? "Post" : "New post"} ${stChip(p.status || "draft")}</h3><button id="soClose" title="Close">Close</button></div>
-    ${ro ? `<div class="so-warn">Scheduled: cancel it to edit. You can still move it in the calendar.</div>` : ""}
-    ${res.length ? `<div class="so-res">${res.map(([c, r]) => `<div class="${r.error ? "so-prob" : "so-okk"}"><b>${esc(CH[c])}</b>: ${esc(stWord(r.status))}${r.scheduled_for && r.status === "scheduled" ? " for " + esc(fmtDate(r.scheduled_for)) + (r.via === "vps" ? " (VPS job)" : r.via === "local" ? " (Studio on this Mac)" : " (Meta)") : ""}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}${r.error ? " · " + esc(r.error) : ""}${r.warning ? " · " + esc(r.warning) : ""}${r.status === "missed" ? " · use Post now if you still want it" : ""}${r.status === "needs_checking" ? ` <button data-checkagain="${esc(c)}">Check again</button>` : ""}</div>`).join("")}</div>` : ""}
+    ${ro ? `<div class="so-warn">${story ? (res.some(([, r]) => r.status === "bs_pending") ? "Waiting for Business Suite: cancel it to edit." : "Scheduled in Business Suite: change or delete it there.") : "Scheduled: cancel it to edit. You can still move it in the calendar."}</div>` : ""}
+    <div class="so-row"><label>Post type</label><div class="so-seg" id="soFmt"><button data-f="post" class="${story ? "" : "on"}" ${dis}>Post</button><button data-f="story" class="${story ? "on" : ""}" ${dis} title="1-10 vertical frames with a link sticker, scheduled through Meta Business Suite">Story</button></div></div>
+    ${res.length ? `<div class="so-res">${res.map(([c, r]) => `<div class="${r.error ? "so-prob" : "so-okk"}"><b>${esc(CH[c])}</b>: ${esc(stWord(r.status))}${r.scheduled_for && r.status === "scheduled" ? " for " + esc(fmtDate(r.scheduled_for)) + (r.via === "vps" ? " (VPS job)" : r.via === "local" ? " (Studio on this Mac)" : " (Meta)") : ""}${r.scheduled_for && BSW[r.status] ? " for " + esc(bothTimes(r.scheduled_for)) : ""}${r.note ? " · " + esc(r.note) : ""}${r.url ? ` · <a href="${esc(r.url)}" target="_blank" rel="noopener">open</a>` : ""}${r.error ? " · " + esc(r.error) : ""}${r.warning ? " · " + esc(r.warning) : ""}${r.status === "missed" ? " · use Post now if you still want it" : ""}${r.status === "needs_checking" ? ` <button data-checkagain="${esc(c)}">Check again</button>` : ""}</div>`).join("")}</div>` : ""}
     <div class="so-row"><label>Name in Studio (not posted)</label><input type="text" id="so_title" value="${esc(p.title)}" ${dis}></div>
-    <div class="so-row"><label>Channels</label><div class="so-ticks">${CHS.map(c => { const off = c === "linkedin" && !li && !p.channels.includes(c);
+    ${story ? `<div class="so-row"><label>Campaign for the tracked links (utm_campaign; empty = ${esc((p.story_tracking || {}).campaign || "the set's name")})</label><input type="text" id="so_campaign" value="${esc(p.campaign || "")}" ${dis}></div>` : ""}
+    <div class="so-row"><label>Channels</label><div class="so-ticks">${CHS.filter(c => !story || c !== "linkedin" || p.channels.includes(c)).map(c => { const off = c === "linkedin" && !li && !p.channels.includes(c);
       return `<label ${off ? `title="LinkedIn is not connected: see SoMe settings"` : ""}><input type="checkbox" data-chan="${c}" ${p.channels.includes(c) ? "checked" : ""} ${dis || (off ? "disabled" : "")}> ${CH[c]}${c === "linkedin" && !li ? ` <span class="chip">not connected</span>` : ""}</label>` }).join("")}</div></div>
-    <div class="so-row"><label>Date and time (posting time zone: ${esc(ptz())})</label><input type="datetime-local" id="so_when" value="${esc(whenVal)}" ${dis}>
-      <div class="hint" id="soMacTime" style="margin:4px 0 0">${esc(macNote(p.when))}</div>
+    <div class="so-row"><label>${story ? "Planned date and time, 20 minutes to 29 days ahead" : "Date and time"} (posting time zone: ${esc(ptz())})</label><input type="datetime-local" id="so_when" value="${esc(whenVal)}" ${dis}>
+      <div class="hint" id="soMacTime" style="margin:4px 0 0">${esc(story ? (p.when ? "Goes out " + bothTimes(p.when) : "") : macNote(p.when))}</div>
       ${ro ? "" : `<div class="so-quick" id="soQuick">${(SO.quick || []).map(x => `<button data-qt="${esc(x.when)}">${esc(x.label)}</button>`).join("")}${p.id ? `<button data-addq="1" title="Give it the next free posting slot of its channels">Add to queue</button>` : ""}</div>`}</div>
     <div class="so-row"><label class="inl"><input type="checkbox" id="so_appr" ${p.approval ? "checked" : ""} ${dis}> Needs approval before it goes out</label>
       ${p.approval ? `<div class="so-consent">${p.approval === "approved" ? "Approved." : "Waiting for approval."} <input type="text" id="so_note" value="${esc(p.note)}" placeholder="Note for the approver" style="width:100%;margin-top:4px" ${dis}>${p.approval === "needed" && p.id ? ` <button id="soApprove" style="margin-top:4px">Approve</button>` : ""}</div>` : ""}</div>
-    ${ro ? "" : `<div class="so-row so-libbar"><select id="soTpl"><option value="">Insert a template ...</option>${((SO.lib || {}).templates || []).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>
+    ${story ? storyRows(p, ro, dis) : `${ro ? "" : `<div class="so-row so-libbar"><select id="soTpl"><option value="">Insert a template ...</option>${((SO.lib || {}).templates || []).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>
       <select id="soHs"><option value="">Add a hashtag set ...</option>${((SO.lib || {}).hashtag_sets || []).map(t => `<option value="${esc(t.id)}">${esc(t.name)}</option>`).join("")}</select>
       <button id="soSaveTpl" title="Keep this caption, hashtags, link and first comment as a template">Save as template</button></div>`}
     <div class="so-row"><label>Caption</label><div class="so-tabs" id="soTabs"><button data-tab="all" class="${SO.tab === "all" ? "on" : ""}">All channels</button>${p.channels.map(c => `<button data-tab="${c}" class="${SO.tab === c ? "on" : ""}">${CH[c]}${(p.captions || {})[c] ? " *" : ""}</button>`).join("")}</div>
@@ -487,25 +632,34 @@ function drawEditor(){
       <div class="so-media" id="soMedia">${(p.media || []).map((m, i) => `<div class="so-mi">${m.kind === "image" ? `<img src="${esc(mediaUrl(m.media_id))}" alt="">` : `Video<br>${esc(m.name || "")}`}${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove media ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move left" aria-label="Move media ${i + 1} left">‹</button>` : ""}`}</div>`).join("")}</div>
       ${ro ? "" : `<input type="file" id="soFile" accept=".jpg,.jpeg,.png,.mp4,.mov" multiple style="margin-top:6px">`}
       ${(p.media || []).some(m => m.kind === "video") ? `<label style="display:flex;gap:6px;margin-top:6px"><input type="checkbox" id="so_reel" ${p.format === "reel" ? "checked" : ""} ${dis}> Post as a Reel on Instagram (videos on Instagram are always Reels)</label>` : ""}</div>
+    `}
     <div class="so-row"><label style="display:flex;gap:6px;color:var(--text)"><input type="checkbox" id="so_guest" ${p.guest_photos ? "checked" : ""} ${dis}> The media shows guests or other people</label>
       ${p.guest_photos ? `<div class="so-consent">Image consent must be confirmed before posting: every person shown has agreed to the use of their image.<label style="display:flex;gap:6px;margin-top:4px"><input type="checkbox" id="so_consent" ${p.consent_confirmed ? "checked" : ""} ${dis}> Consent is confirmed</label></div>` : ""}</div>
     <div class="so-row"><label>Checks</label><div id="soChecks">${checksHTML(p.check)}</div>${p.id ? `<button id="soLinks" style="margin-top:4px">Check links too</button>` : ""}</div>
-    <div class="so-row"><label>Preview</label><div class="so-phones" id="soPhones"></div></div>
+    <div class="so-row"><label>${story ? "Story preview: drag the link sticker (it snaps to the centre lines; red bands = progress bar and Instagram's bottom bar)" : "Preview"}</label><div class="so-phones" id="soPhones"></div></div>
   </div>
   <div class="so-acts">${ro || p.status === "published" ? "" : `<span id="soAuto" class="hint" style="align-self:center" title="Edits are saved as a draft on their own, about a second after you stop">${p.id ? "Edits save on their own" : "Saves as a draft when you start typing"}</span>`}
-    ${!ro && p.channels.some(c => !["published", "scheduled"].includes((p.results[c] || {}).status)) ? `<button class="primary" id="soSched">Schedule</button><button class="primary" id="soNow">Post now</button>` : ""}
+    ${!story && !ro && p.channels.some(c => !["published", "scheduled"].includes((p.results[c] || {}).status)) ? `<button class="primary" id="soSched">Schedule</button><button class="primary" id="soNow">Post now</button>` : ""}
+    ${story && bsOpen(p).length ? `<button class="primary" id="soBs" title="Checks the story set and queues it for the browser agent that schedules it in Meta Business Suite. Nothing is sent to Meta from Studio.">Send to Business Suite</button>` : ""}
     ${p.id && res.some(([, r]) => r.status === "scheduled") ? `<button class="danger" id="soCancel">Cancel schedule</button>` : ""}
+    ${p.id && res.some(([, r]) => r.status === "bs_pending") ? `<button class="danger" id="soCancel">Cancel (back to draft)</button>` : ""}
     ${p.id && res.some(([c, r]) => r.status === "published" && c !== "instagram") ? `<button class="danger" id="soDelLive">Delete on channel ...</button>` : ""}
-    ${p.id && !res.some(([, r]) => ["scheduled", "published", "publishing"].includes(r.status)) ? `<button class="danger" id="soDel">Delete draft</button>` : ""}</div>`;
+    ${p.id && !res.some(([, r]) => ["scheduled", "published", "publishing", "bs_pending", "bs_scheduled"].includes(r.status)) ? `<button class="danger" id="soDel">Delete draft</button>` : ""}</div>`;
   const q = s => side.querySelector(s);
   q("#soClose").onclick = async () => { if (SO.autoT) await autoSave(); side.classList.remove("on"); SO.post = null };
   const capEl = q("#so_caption");
-  const upd = () => { collect(); counts(); phones(); const mt = q("#soMacTime"); if (mt) mt.textContent = macNote(p.when) };
-  side.oninput = e => { if (e.target.matches("input[type=text], textarea, input[type=datetime-local]")){ upd(); if (!ro) scheduleAutoSave() } };
+  const upd = () => { collect(); counts(); phones(); const mt = q("#soMacTime"); if (mt) mt.textContent = isStory(p) ? (p.when ? "Goes out " + bothTimes(p.when) : "") : macNote(p.when) };
+  side.oninput = e => { if (e.target.matches("input[type=text], textarea, input[type=datetime-local]") && !e.target.closest(".so-lp")){ upd(); if (!ro) scheduleAutoSave() } };
   side.onchange = e => { if (e.target.matches("input[type=checkbox]")){ collect(); drawEditor(); if (!ro) scheduleAutoSave() } };
-  q("#soTabs").onclick = e => { const t = e.target.dataset.tab; if (!t) return; collect(); SO.tab = t; drawEditor() };
+  q("#soFmt").onclick = e => { const fm = e.target.closest("[data-f]"); if (!fm || ro) return; collect();
+    if (fm.dataset.f === "story" && !story){ p.format = "story"; p.channels = p.channels.filter(c => c !== "linkedin"); if (!p.channels.length) p.channels = ["instagram", "facebook"] }
+    else if (fm.dataset.f === "post" && story){ p.format = "" }
+    else return;
+    collect(); drawEditor(); scheduleAutoSave() };
+  if (q("#soTabs")) q("#soTabs").onclick = e => { const t = e.target.dataset.tab; if (!t) return; collect(); SO.tab = t; drawEditor() };
   side.querySelectorAll("[data-rm]").forEach(b => b.onclick = () => { collect(); p.media.splice(+b.dataset.rm, 1); drawEditor(); scheduleAutoSave() });
   side.querySelectorAll("[data-left]").forEach(b => b.onclick = () => { collect(); const i = +b.dataset.left; [p.media[i - 1], p.media[i]] = [p.media[i], p.media[i - 1]]; drawEditor(); scheduleAutoSave() });
+  side.querySelectorAll("[data-right]").forEach(b => b.onclick = () => { collect(); const i = +b.dataset.right; [p.media[i + 1], p.media[i]] = [p.media[i], p.media[i + 1]]; drawEditor(); scheduleAutoSave() });
   if (q("#soFile")) q("#soFile").onchange = e => addFiles([...e.target.files]);
   side.querySelectorAll("[data-checkagain]").forEach(b => b.onclick = async () => { b.disabled = true;
     try { const r = await sapi("check_again", {id: p.id, channel: b.dataset.checkagain}); SO.post = r.post; toast(r.message); drawEditor(); loadCalendar() } catch(e) { b.disabled = false; toast(e.message) } });
@@ -525,6 +679,7 @@ function drawEditor(){
   if (q("#soNow")) q("#soNow").onclick = postNow;
   if (q("#soSched")) q("#soSched").onclick = scheduleIt;
   if (q("#soCancel")) q("#soCancel").onclick = cancelIt;
+  if (q("#soBs")) q("#soBs").onclick = sendToBs;
   if (q("#soDelLive")) q("#soDelLive").onclick = deleteLive;
   if (q("#soDel")) q("#soDel").onclick = async () => { if (!confirm("Delete this draft from Studio? Nothing is posted or changed on any channel.")) return;
     try { await sapi("delete_draft", {id: p.id}); side.classList.remove("on"); SO.post = null; await loadState(); draw() } catch(e) { toast(e.message) } };
@@ -532,6 +687,221 @@ function drawEditor(){
     try { const r = await sapi("post?" + qs({id: p.id, links: "1"})); p.check = r.check; q("#soChecks").innerHTML = checksHTML(p.check) } catch(e) { toast(e.message) } };
   counts(); phones();
   if (capEl && !ro) capEl.focus();
+}
+// ---- story sets: frames and their link stickers, at most one per frame (x, y = the sticker's centre, fractions of
+// 1080x1920). A link keeps its frame's file (media_id), so it follows the frame when frames move and goes with it ----
+const slinks = p => p.story_links || (p.story_links = []);
+const linkAt = (p, i) => slinks(p).find(l => l.frame === i) || null;
+function syncLinks(p){  // as _social_store.sync_links
+  const ids = (p.media || []).map(m => m.media_id), used = new Set(), out = [];
+  for (const l of slinks(p)){
+    let fr = l.frame, mid = l.media_id;
+    if (mid){ if (!(fr != null && ids[fr] === mid && !used.has(fr))){ fr = ids.findIndex((x, k) => x === mid && !used.has(k)); if (fr < 0) continue } }
+    else if (ids.length){ fr = fr == null ? ids.length - 1 : fr; mid = ids[fr] || "" }
+    if (used.has(fr)) continue;
+    used.add(fr); out.push({...l, frame: fr, media_id: mid || ""});
+  }
+  p.story_links = out.sort((a, b) => (a.frame ?? 99) - (b.frame ?? 99));
+}
+function setLink(p, i, part){  // add or change the link on frame i (a new one sits centred, near the bottom)
+  const cur = linkAt(p, i);
+  if (cur) Object.assign(cur, part);
+  else slinks(p).push({frame: i, media_id: ((p.media || [])[i] || {}).media_id || "", url: "", text: "", x: 0.5, y: LINK_Y, ...part});
+  syncLinks(p);
+}
+const dropLink = (p, i) => { p.story_links = slinks(p).filter(l => l.frame !== i) };
+const firstLink = p => { const l = slinks(p).find(x => x.frame != null); return l ? l.frame : 0 };
+const shortUrl = u => { try { const x = new URL(u); return (x.hostname.replace(/^www\./, "") + x.pathname).replace(/\/$/, "").slice(0, 48) } catch(e) { return String(u).slice(0, 48) } };
+function storyRows(p, ro, dis){
+  const m = p.media || [];
+  return `<div class="so-row"><label>Frames: 1-10, in order. Vertical JPG or PNG (1080x1920) or MP4 / MOV of 3-60 s, up to 100 MB. A blue ring = the frame has a link.</label>
+      <div class="so-media" id="soMedia">${m.map((x, i) => `<div class="so-mi ${linkAt(p, i) ? "lk" : ""}" title="Frame ${i + 1}${linkAt(p, i) ? " (has a link)" : ""}">${x.kind === "image" ? `<img src="${esc(mediaUrl(x.media_id))}" alt="">` : `Video<br>${esc(x.name || "")}`}<span class="n">${i + 1}</span>${ro ? "" : `<button class="x" data-rm="${i}" title="Remove" aria-label="Remove frame ${i + 1}">x</button>${i ? `<button class="l" data-left="${i}" title="Move earlier" aria-label="Move frame ${i + 1} earlier">‹</button>` : ""}${i < m.length - 1 ? `<button class="r" data-right="${i}" title="Move later" aria-label="Move frame ${i + 1} later">›</button>` : ""}`}</div>`).join("") || `<span class="hint" style="margin:0">No frames yet.</span>`}</div>
+      ${ro || m.length >= 10 ? "" : `<input type="file" id="soFile" accept=".jpg,.jpeg,.png,.mp4,.mov" multiple style="margin-top:6px">`}</div>`;
+}
+// the link of the frame shown on the phone: add / remove it, its URL (free, a trip, or one already used in the set), its text
+function linkPanelHTML(p, i, ro){
+  if (!(p.media || []).length) return "";
+  const l = linkAt(p, i), dis = ro ? "disabled" : "";
+  if (!l) return `<div class="so-lp"><div class="hd"><span>No link on frame ${i + 1}</span>${ro ? "" : `<button data-lpadd aria-label="Add a link to frame ${i + 1}">+ Add link</button>`}</div></div>`;
+  const others = [...new Set(slinks(p).filter(x => x.frame !== i && x.url).map(x => x.url))].filter(u => u !== l.url);
+  const n = [...(l.text || "")].length;
+  return `<div class="so-lp"><div class="hd"><b>Link on frame ${i + 1}</b>${ro ? "" : `<button class="link danger" data-lprm aria-label="Remove the link from frame ${i + 1}">Remove link</button>`}</div>
+    <label>Link URL<span class="row"><input type="text" data-lpurl value="${esc(l.url || "")}" placeholder="https://..." aria-label="Link URL for frame ${i + 1}" ${dis}>${ro ? "" : `<button data-lptrip>Link to a trip</button>`}</span></label>
+    ${others.length && !ro ? `<div class="qp"><span>Used in this set:</span>${others.map(u => `<button class="chip" data-lpuse="${esc(u)}" title="${esc(u)}">${esc(shortUrl(u))}</button>`).join("")}</div>` : ""}
+    <div class="trk" data-lptrk aria-live="polite"></div>
+    <label>Sticker text (up to 25; empty = the link's domain)<input type="text" data-lptext maxlength="25" value="${esc(l.text || "")}" placeholder="See this trip" aria-label="Sticker text for frame ${i + 1}" ${dis}></label>
+    <div class="so-cnt ${n > 25 ? "over" : ""}" data-lpcnt>${n}/25</div></div>`;
+}
+// onChange("type"): a field is being typed in (redraw the phone only); onChange("set"): redraw the panel too
+// get() -> the post as it is now (a save can replace the object while the panel is open)
+function wireLinkPanel(el, get, i, onChange){
+  const q = x => el.querySelector(x);
+  trackInto(q("[data-lptrk]"), get, () => (linkAt(get(), i) || {}).url, i);
+  const trk = () => trackInto(q("[data-lptrk]"), get, () => (linkAt(get(), i) || {}).url, i);
+  if (q("[data-lpadd]")) q("[data-lpadd]").onclick = () => { setLink(get(), i, {}); onChange("set"); const u = el.querySelector("[data-lpurl]"); if (u) u.focus() };
+  if (q("[data-lprm]")) q("[data-lprm]").onclick = () => { dropLink(get(), i); onChange("set") };
+  if (q("[data-lpurl]")) q("[data-lpurl]").oninput = e => { setLink(get(), i, {url: e.target.value.trim()}); onChange("type"); trk() };
+  if (q("[data-lptext]")) q("[data-lptext]").oninput = e => { setLink(get(), i, {text: e.target.value}); const c = q("[data-lpcnt]"), n = [...e.target.value].length; c.textContent = n + "/25"; c.classList.toggle("over", n > 25); onChange("type") };
+  el.querySelectorAll("[data-lpuse]").forEach(b => b.onclick = () => { setLink(get(), i, {url: b.dataset.lpuse}); onChange("set") });
+  if (q("[data-lptrip]")) q("[data-lptrip]").onclick = () => tripPicker(t => { const cur = linkAt(get(), i) || {};
+    setLink(get(), i, {url: t.url, ...(cur.text ? {} : {text: "See this trip"})}); onChange("set") });
+}
+// ---- tracked links: the engine adds the UTMs (story_track); the URL you typed stays clean ----
+const trackFields = p => ({title: p.title || "", channels: p.channels || [], campaign: p.campaign || "", utm: p.utm !== false, format: "story"});
+function trackInto(box, get, url, frame){
+  if (!box) return;
+  clearTimeout(box._t);
+  box._t = setTimeout(async () => {
+    const u = url(); if (!u){ box.innerHTML = ""; return }
+    let r; try { r = await sapi("story_track", {...trackFields(get()), url: u, frame}) } catch(e) { box.innerHTML = ""; return }
+    if (!r.on){ box.innerHTML = `<div class="off">Tracking is off: no UTMs are added (SoMe settings &gt; Trackable links, or this set's Trackable link).</div>`; return }
+    box.innerHTML = Object.entries(r.urls).map(([c, x]) => `<div class="row1"><span class="lab">Tracked link${Object.keys(r.urls).length > 1 ? ", " + esc(CH[c]) : ""}:</span>
+        <code title="${esc(x)}">${esc(x)}</code><button class="ghost" data-copy="${esc(x)}" aria-label="Copy the tracked link${Object.keys(r.urls).length > 1 ? " for " + esc(CH[c]) : ""}">Copy</button></div>`).join("")
+      + `<div class="note">UTM added automatically (campaign ${esc(r.campaign)}).</div>`;
+    box.querySelectorAll("[data-copy]").forEach(b => b.onclick = async () => { try { await navigator.clipboard.writeText(b.dataset.copy); toast("Tracked link copied") } catch(e) { toast("Could not copy: select the link and copy it") } });
+  }, 250);
+}
+// ---- "Link to a trip": the trip feed (Setup > Advanced), kept by the engine; Refresh reads it again ----
+const money = (v, cur) => v == null ? "" : new Intl.NumberFormat("en-GB", {style: "currency", currency: cur || "USD", maximumFractionDigits: 0}).format(v);
+const tripDate = d => d ? new Date(d + "T12:00").toLocaleDateString("en-GB", {weekday: "short", day: "numeric", month: "short", year: "numeric"}) : "";
+async function tripPicker(onPick){
+  showDialog("Link to a trip", `<div class="empty">Loading trips ...</div>`, [["Close", () => dlg.close()]]);
+  const load = async refresh => { const b = document.getElementById("soTpR"); if (b){ b.disabled = true; b.textContent = "Reading ..." }
+    try { SO.trips = await sapi("trips" + (refresh ? "?refresh=1" : "")) } catch(e) { SO.trips = {trips: [], error: e.message} } paint() };
+  const paint = () => {
+    const T = SO.trips, dests = [...new Set(T.trips.map(t => t.destination).filter(Boolean))].sort(), B = document.getElementById("dlgB"); if (!B) return;
+    B.innerHTML = `<div class="so-tpbar"><select id="soTpD" aria-label="Destination"><option value="">All destinations</option>${dests.map(d => `<option value="${esc(d)}" ${SO.tpD === d ? "selected" : ""}>${esc(d)}</option>`).join("")}</select>
+        <input type="search" id="soTpQ" placeholder="Search title, vessel or date" aria-label="Search trips" value="${esc(SO.tpQ || "")}"><button id="soTpR" title="Read the trip feed again">Refresh</button></div>
+      <p class="hint" style="margin:6px 0">${T.trips.length} trips from the trip feed${T.fetched_at ? ", read " + esc(fmtDate(T.fetched_at)) : ""}. Prices as the feed gives them.</p>
+      ${T.error ? `<div class="so-prob">${esc(T.error)}</div>` : ""}<div class="so-tplist" id="soTpL" role="list"></div>`;
+    const list = () => { const d = SO.tpD || "", qq = (SO.tpQ || "").toLowerCase().trim();
+      const rows = T.trips.map((t, k) => [t, k]).filter(([t]) => (!d || t.destination === d) && (!qq || `${t.title} ${t.vessel} ${t.date} ${tripDate(t.date)}`.toLowerCase().includes(qq)));
+      document.getElementById("soTpL").innerHTML = rows.map(([t, k]) => `<button class="so-tp" data-tp="${k}" role="listitem" title="${esc(t.url)}">${t.image ? `<img src="${esc(t.image)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="noimg"></span>`}
+          <span class="tt"><b>${esc(t.title)}</b><span>${esc([t.destination, tripDate(t.date)].filter(Boolean).join(" · "))}</span></span>
+          <span class="pr">${t.sale_price != null ? `<b>${esc(money(t.sale_price, t.currency))}</b> <s>${esc(money(t.price, t.currency))}</s>` : esc(money(t.price, t.currency))}</span></button>`).join("")
+        || `<div class="empty">No trips${qq || d ? " match" : " in the feed"}.</div>` };
+    list();
+    document.getElementById("soTpD").onchange = e => { SO.tpD = e.target.value; list() };
+    document.getElementById("soTpQ").oninput = e => { SO.tpQ = e.target.value; list() };
+    document.getElementById("soTpR").onclick = () => load(true);
+    document.getElementById("soTpL").onclick = e => { const b = e.target.closest("[data-tp]"); if (!b) return; dlg.close(); onPick(T.trips[+b.dataset.tp]) };
+    const qi = document.getElementById("soTpQ"); if (qi) qi.focus();
+  };
+  if (SO.trips && !SO.trips.error) paint(); else await load(false);
+}
+// ---- the story phone: one preview for the Stories view and the editor. Instagram-style bars, account row, frames you
+// step through (click the left / right half, the arrows, or Left / Right on the focused phone), play (5 s per image),
+// and the link sticker on the link frame, dragged straight on the phone when it can be edited ----
+const PH = {};  // phone key -> {i: frame shown, play, timer}
+const inZone = (z, x, y) => x >= z.x[0] && x <= z.x[1] && y >= z.y[0] && y <= z.y[1];
+const inSafe = (x, y) => inZone(STORY_SAFE, x, y);
+// -> [message, soft]: a problem (red) off the frame or on the bars, a warning (amber) close to them, "" when fine
+function zoneMsg(x, y){
+  if (!inSafe(x, y)) return [y < STORY_SAFE.y[0] ? "Under the progress bar and account row: drag it down." : y > STORY_SAFE.y[1] ? "Under Instagram's bottom bar, where a tap hits the bar and not the link: drag it up." : "Off the side of the frame: drag it further in.", false];
+  if (y > STORY_COMFORT.y[1]) return ["Close to Instagram's bottom bar: check it on a phone.", true];
+  if (y < STORY_COMFORT.y[0]) return ["Close to the progress bar: check it on a phone.", true];
+  if (x < STORY_COMFORT.x[0] || x > STORY_COMFORT.x[1]) return ["Close to the edge: check it on a phone.", true];
+  return ["", false];
+}
+const SNAP = 0.02;  // dragging within 2% of a centre line snaps to it
+const posShort = (x, y) => `${x === 0.5 ? "Centred" : Math.round(x * 100) + "% across"}, ${y === 0.5 ? "middle" : Math.round(y * 100) + "% down"}`;
+function linkLabel(lk){ let host = ""; try { host = lk && lk.url ? new URL(lk.url).hostname.replace(/^www\./, "") : "" } catch(e) {} return (lk && lk.text) || host || "Link" }
+const LINK_SVG = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1.2 1.2"/><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1.2-1.2"/></svg>`;
+function phoneHTML(p, key, o){
+  const m = p.media || [], st = PH[key] || (PH[key] = {i: firstLink(p), play: false});
+  if (st.i >= m.length) st.i = Math.max(0, m.length - 1);
+  const f = m[st.i], lk = linkAt(p, st.i) || {}, onLink = !!linkAt(p, st.i);
+  const x = lk.x ?? 0.5, y = lk.y ?? 0.5, out = onLink && !inSafe(x, y), [zm, soft] = onLink ? zoneMsg(x, y) : ["", false];
+  const ig = (SO.state && SO.state.meta && SO.state.meta.ig_username) || "Instagram";
+  const media = !f ? `<div class="none">No frames yet</div>` : f.kind === "image" ? `<img src="${esc(mediaUrl(f.media_id))}" alt="Frame ${st.i + 1}">`
+    : `<video src="${esc(mediaUrl(f.media_id))}" muted playsinline preload="metadata" ${st.play ? "autoplay" : ""}></video>`;
+  const one = o.single != null;
+  return `<div class="so-ph ${o.big ? "big" : ""} ${one ? "sm" : ""} ${o.mini ? "mini" : ""} ${o.pane ? "selv" : ""}" data-ph="${esc(key)}" tabindex="0" role="group" aria-roledescription="story preview"
+      aria-label="${esc((p.title || "Story set") + `: frame ${st.i + 1} of ${m.length}.` + (one ? "" : " Left and right arrow keys change the frame."))}">
+    <div class="so-phs">${media}
+      <div class="bars" aria-hidden="true">${m.map((_, j) => `<span class="${j < st.i ? "done" : j === st.i ? "cur" + (st.play ? " run" : "") : ""}"><i></i></span>`).join("")}</div>
+      <div class="ldots" aria-hidden="true">${m.map((_, j) => `<span class="${linkAt(p, j) ? "on" : ""}"></span>`).join("")}</div>
+      <div class="acct"><span class="av"></span><span>${esc(ig)}</span><span class="tm">${esc(p.when ? hmIn(p.when, ptz()) : "")}</span></div>
+      <span class="band top" aria-hidden="true">progress bar</span><span class="band bot" aria-hidden="true">Instagram bottom bar: links can't be tapped here</span>
+      <span class="guide v" aria-hidden="true"></span><span class="guide h" aria-hidden="true"></span>
+      ${onLink ? `<span class="stk ${o.edit ? "edit" : ""} ${out ? "out" : ""}" data-stk style="left:${x * 100}%;top:${y * 100}%" ${o.edit ? `title="Drag to place the link sticker"` : ""}>${LINK_SVG}<span>${esc(linkLabel(lk))}</span></span>` : ""}
+      ${one ? "" : `<button class="nav prev" data-phnav="-1" aria-label="Previous frame" ${st.i > 0 ? "" : "disabled"}>‹</button>
+      <button class="nav next" data-phnav="1" aria-label="Next frame" ${st.i < m.length - 1 ? "" : "disabled"}>›</button>`}
+      ${m.length ? `<span class="fno">${st.i + 1}/${m.length}${onLink ? " · link" : ""}</span>` : ""}
+      ${!one && (m.length > 1 || (f && f.kind === "video")) ? `<button class="play" data-phplay aria-pressed="${st.play}" aria-label="${st.play ? "Pause" : "Play"} the story">${st.play ? "Pause" : "Play"}</button>` : ""}
+    </div>${onLink && !o.mini ? `<div class="so-phf"><span data-phpos>${esc(posShort(x, y))}</span>${o.edit ? `<button data-phcentre aria-label="Centre the link sticker horizontally" ${x === 0.5 ? "disabled" : ""}>Centre horizontally</button>` : ""}</div>` : ""}
+    ${o.mini ? `<div data-phw hidden></div>` : `<div class="so-phw ${soft ? "soft" : ""}" data-phw role="status">${esc(zm)}</div>`}</div>`;
+}
+// o: {get() -> the post, edit (stickers can be dragged), big, onMove(frame, x, y), onFrame(frame) after each draw}
+function mountPhone(box, key, o){
+  if (!box) return;
+  const st = PH[key] || {}; clearTimeout(st.timer);
+  const p = o.get(); if (!p) return;
+  if (o.single != null) PH[key] = {i: o.single, play: false};  // one frame = one story post: no stepping
+  box.innerHTML = phoneHTML(p, key, o);
+  const ph = box.querySelector(".so-ph"), stage = box.querySelector(".so-phs");
+  const go = n => { const s2 = PH[key], ni = s2.i + n; if (ni < 0 || ni >= (o.get().media || []).length) return;
+    s2.i = ni; mountPhone(box, key, o); const nph = box.querySelector(".so-ph"); if (nph) nph.focus({preventScroll: true}) };
+  let moved = false;
+  stage.onclick = e => {
+    if (moved){ moved = false; return }
+    if (o.single != null){ if (o.onTap && !e.target.closest("[data-phcentre]")) o.onTap(); return }
+    const nav = e.target.closest("[data-phnav]"), play = e.target.closest("[data-phplay]");
+    if (play){ PH[key].play = !PH[key].play; if (PH[key].play && PH[key].i >= (o.get().media || []).length - 1 && (o.get().media || []).length > 1) PH[key].i = 0; mountPhone(box, key, o); return }
+    if (nav) return go(+nav.dataset.phnav);
+    if (e.target.closest("[data-stk]")) return;
+    const r = stage.getBoundingClientRect(); go(e.clientX - r.left < r.width / 2 ? -1 : 1);
+  };
+  if (o.single == null) ph.onkeydown = e => { if (e.key === "ArrowLeft"){ e.preventDefault(); go(-1) } else if (e.key === "ArrowRight"){ e.preventDefault(); go(1) } };
+  // play: images 5 s each, videos until they end
+  if (PH[key].play){
+    const f = (p.media || [])[PH[key].i], vid = stage.querySelector("video");
+    const next = () => { if (!document.body.contains(box) || !PH[key].play) return; if (PH[key].i < (o.get().media || []).length - 1){ PH[key].i++; mountPhone(box, key, o) } else { PH[key].play = false; mountPhone(box, key, o) } };
+    if (f && f.kind === "video" && vid){ vid.onended = next; vid.onloadedmetadata = () => { const b = stage.querySelector(".bars .cur"); if (b && vid.duration) b.style.setProperty("--dur", vid.duration + "s") } }
+    else PH[key].timer = setTimeout(next, 5000);
+  }
+  const cb = box.querySelector("[data-phcentre]");
+  if (cb) cb.onclick = () => { const l = linkAt(o.get(), PH[key].i) || {}; o.onMove(PH[key].i, 0.5, l.y ?? LINK_Y) };
+  if (o.onFrame) o.onFrame(PH[key].i);
+  const stk = stage.querySelector("[data-stk]"); if (!stk || !o.edit) return;
+  let drag = false, sx = 0, sy = 0;
+  const gv = stage.querySelector(".guide.v"), gh = stage.querySelector(".guide.h");
+  const at = e => { const r = stage.getBoundingClientRect();
+    let x = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)), y = Math.min(1, Math.max(0, (e.clientY - r.top) / r.height));
+    if (Math.abs(x - 0.5) < SNAP) x = 0.5;
+    if (Math.abs(y - 0.5) < SNAP) y = 0.5;
+    return [x, y] };
+  stk.onpointerdown = e => { drag = true; sx = e.clientX; sy = e.clientY; stk.setPointerCapture(e.pointerId); ph.classList.add("dragging"); e.preventDefault(); e.stopPropagation() };
+  stk.onpointermove = e => { if (!drag) return; const [x, y] = at(e);
+    stk.style.left = x * 100 + "%"; stk.style.top = y * 100 + "%"; stk.classList.toggle("out", !inSafe(x, y));
+    gv.classList.toggle("on", x === 0.5); gh.classList.toggle("on", y === 0.5);
+    const [zm, soft] = zoneMsg(x, y), w = box.querySelector("[data-phw]"); w.textContent = zm; w.classList.toggle("soft", soft);
+    const ps = box.querySelector("[data-phpos]"); if (ps) ps.textContent = posShort(x, y);
+    if (o.onDrag) o.onDrag(x, y) };
+  stk.onpointerup = e => { if (!drag) return; drag = false; ph.classList.remove("dragging"); gv.classList.remove("on"); gh.classList.remove("on");
+    moved = Math.abs(e.clientX - sx) + Math.abs(e.clientY - sy) > 2;
+    if (!moved) return;
+    const [x, y] = at(e); o.onMove(PH[key].i, Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000) };
+}
+function storyPreview(p){
+  return `<div class="so-story"><div data-phbox="ed"></div>
+    <div class="so-sfi"><div data-lpbox></div>
+      <p>Step through the frames (click the left or right half, or the arrow keys). Each frame can have one link sticker: drag it where it should sit. Business Suite starts it in the middle; the browser agent drags it to this spot.</p>
+      <p id="soPos"></p>
+      <p class="hint" style="margin:0">On ${esc(p.channels.map(c => CH[c]).join(" and ") || "no channel")}. Goes out ${esc(bothTimes(p.when))}. Stories have no caption.</p></div></div>`;
+}
+const posText = (x, y) => `Sticker centre: ${x === 0.5 ? "centred horizontally" : Math.round(x * 100) + "% across"}, ${Math.round(y * 100)}% down (${Math.round(x * 1080)} x ${Math.round(y * 1920)} px on 1080x1920)`;
+function wireStoryDrag(el){
+  const p = SO.post, key = "ed:" + (p.id || "new"), ro = locked(p), box = el.querySelector("[data-phbox]");
+  let shown = -1;
+  const pos = i => { const l = linkAt(SO.post, i), x = el.querySelector("#soPos"); if (x) x.textContent = l ? posText(l.x, l.y) : "" };
+  const panel = i => { const b = el.querySelector("[data-lpbox]"); b.innerHTML = linkPanelHTML(SO.post, i, ro); pos(i);
+    wireLinkPanel(b, () => SO.post, i, kind => { phone(); if (kind === "set") panel(i); scheduleAutoSave() }) };
+  const phone = () => mountPhone(box, key, {get: () => SO.post, edit: !ro, big: true,
+    onFrame: i => { if (i !== shown){ shown = i; panel(i) } },
+    onDrag: (x, y) => { const e2 = el.querySelector("#soPos"); if (e2) e2.textContent = posText(x, y) },
+    onMove: (i, x, y) => { setLink(SO.post, i, {x, y}); phone(); pos(i); scheduleAutoSave() }});
+  phone();
 }
 function checksHTML(c){
   if (!c) return `<div class="hint">Save the draft to run the checks.</div>`;
@@ -541,7 +911,7 @@ function checksHTML(c){
 function collect(){
   const p = SO.post, side = byId("soSide"); if (!p || !side) return;
   const v = id => { const e = side.querySelector("#" + id); return e ? e.value : null };
-  for (const k of ["title", "hashtags", "link", "first_comment", "alt_text", "location"]){ const x = v("so_" + k); if (x !== null) p[k] = x }
+  for (const k of ["title", "hashtags", "link", "first_comment", "alt_text", "location", "campaign"]){ const x = v("so_" + k); if (x !== null) p[k] = x }
   const w = v("so_when"); if (w !== null){ const d = w ? fromZone(w, ptz()) : null; p.when = d ? d.toISOString() : "" }
   const cap = v("so_caption"); if (cap !== null){ if (SO.tab === "all") p.caption = cap; else { p.captions = p.captions || {}; if (cap) p.captions[SO.tab] = cap; else delete p.captions[SO.tab] } }
   const chans = [...side.querySelectorAll("[data-chan]")]; if (chans.length) p.channels = chans.filter(c => c.checked).map(c => c.dataset.chan);
@@ -551,7 +921,8 @@ function collect(){
   const ut = side.querySelector("#so_utm"); if (ut) p.utm = ut.checked;
   const cs = side.querySelector("#so_consent"); if (cs) p.consent_confirmed = cs.checked;
   const reel = side.querySelector("#so_reel");
-  p.format = !p.media.length ? "text" : p.media.length > 1 ? "carousel" : p.media[0].kind === "video" ? (reel && reel.checked ? "reel" : "video") : "image";
+  if (p.format === "story"){
+    syncLinks(p)  } else p.format = !p.media.length ? "text" : p.media.length > 1 ? "carousel" : p.media[0].kind === "video" ? (reel && reel.checked ? "reel" : "video") : "image";
   if (SO.tab !== "all" && !p.channels.includes(SO.tab)) SO.tab = "all";
 }
 const LIM = {facebook: 3000, instagram: 2200, linkedin: 3000};
@@ -569,6 +940,7 @@ function counts(){
 }
 function phones(){
   const p = SO.post, el = document.getElementById("soPhones"); if (!el) return;
+  if (isStory(p)){ el.innerHTML = storyPreview(p); return wireStoryDrag(el) }
   const m = p.media || [], first = m[0];
   const name = (SO.state && SO.state.meta && (SO.state.meta.page_name)) || "Master Liveaboards";
   const ig = (SO.state && SO.state.meta && SO.state.meta.ig_username) || "master_liveaboards";
@@ -606,7 +978,7 @@ function autoSave(){
     try {
       const r = await sapi("save", body); p.id = r.id; p.check = r.check;
       if (SO.post === p){ soAutoTxt("Saved as draft"); const c = document.getElementById("soChecks"); if (c) c.innerHTML = checksHTML(p.check) }
-      await loadState(); if (SO.view === "calendar") loadCalendar();
+      await loadState(); if (SO.view === "calendar") loadCalendar(); else if (SO.view === "stories") drawStories();
     } catch(e) { soAutoTxt("Not saved: " + e.message); toast(e.message) }
   });
   return SO.autoChain;
@@ -616,7 +988,7 @@ async function saveDraft(show){
   collect(); const p = SO.post;
   const body = {post: {...p}, by: "you"}; if (p.id) body.id = p.id;
   body.post.when = p.when || "";
-  try { const r = await sapi("save", body); SO.post = r; if (show) toast("Draft saved"); drawEditor(); await loadState(); if (SO.view === "calendar") loadCalendar(); return r }
+  try { const r = await sapi("save", body); SO.post = r; if (show) toast("Draft saved"); drawEditor(); await loadState(); if (SO.view === "calendar") loadCalendar(); else if (SO.view === "stories") drawStories(); return r }
   catch(e) { toast(e.message); return null }
 }
 // When nothing ran (refused before any step), there is no progress list to show: just the plain answer and the problems.
@@ -697,8 +1069,34 @@ async function scheduleIt(){
   const os = document.getElementById("soOpenSet"); if (os) os.onclick = settingsDialog;
   if (t) teamWire(t);
 }
+// Send to Business Suite (story sets): Studio checks the set and marks it waiting; nothing is sent to Meta from Studio.
+async function sendToBs(){
+  const p = await saveDraft(false); if (!p) return;
+  if (p.approval === "needed") return approvalDialog({message: "This story set is marked Needs approval: approve it first.", note: p.note}, sendToBs);
+  if (!p.check.ok) return resultDialog("", {ok: false, message: "Fix the problems first.", problems: p.check.problems}, "", "Not sent");
+  const chs = bsOpen(p), t = await teamGate(p.id);
+  confirmThen("Send to Business Suite?", `<p>The story set (${(p.media || []).length} frame${(p.media || []).length === 1 ? "" : "s"}) for <b>${esc(chs.map(c => CH[c]).join(" and "))}</b> at <b>${esc(bothTimes(p.when))}</b>.</p>
+    <p class="hint">Studio marks it <b>Waiting for Business Suite</b>. A browser agent then schedules it in Meta Business Suite, with the link sticker where you placed it, and marks it <b>Scheduled in Business Suite</b>. Nothing is sent to Meta from Studio. Cancel puts it back to draft.</p>
+    ${p.check.warnings.length ? `<p class="hint">Warnings:</p>${p.check.warnings.map(x => `<div class="so-warn">${esc(x)}</div>`).join("")}` : ""}${teamSection(t)}`, "Send to Business Suite", async () => {
+    try { const r = await sapi("send_to_bs", {id: p.id, pressed: "user", ...teamExtra()});
+      if (r.needs_approval) return approvalDialog(r, sendToBs);
+      resultDialog("Sent to Business Suite", r, "", "Not sent"); if (r.post){ SO.post = r.post; drawEditor() } }
+    catch(e) { toast(e.message) }
+    await loadState(); draw();
+  });
+  teamWire(t);
+}
 function cancelIt(){
-  const p = SO.post, chs = Object.entries(p.results || {}).filter(([, r]) => r.status === "scheduled").map(([c]) => c);
+  const p = SO.post;
+  if (Object.values(p.results || {}).some(r => r.status === "bs_pending")){
+    const bs = Object.entries(p.results || {}).filter(([, r]) => r.status === "bs_pending").map(([c]) => CH[c]);
+    return confirmThen("Back to draft?", `<p>${esc(bs.join(" and "))} will no longer wait for Business Suite. The story set stays here as a draft.</p>
+      <p class="hint">If the browser agent has already started in Business Suite, check Content &gt; Stories &gt; Scheduled there.</p>`, "Back to draft", async () => {
+      try { const r = await sapi("cancel", {id: p.id, pressed: "user"}); resultDialog("Back to draft", r, "", "Not cancelled"); if (r.post){ SO.post = r.post; drawEditor() } }
+      catch(e) { toast(e.message) } await loadState(); draw();
+    });
+  }
+  const chs = Object.entries(p.results || {}).filter(([, r]) => r.status === "scheduled").map(([c]) => c);
   confirmThen("Cancel the schedule?", `<p>${esc(chs.map(c => CH[c]).join(", "))} will not go out. The post stays here as a draft.</p>`, "Cancel schedule", async () => {
     try { const r = await withProgress("Cancelling", A + "cancel", {id: p.id, pressed: "user"}, PROG); resultDialog("Cancelled", r, await lastProgress(PROG), "Not cancelled"); if (r.post){ SO.post = r.post; drawEditor() } }
     catch(e) { toast(e.message) } await loadState(); draw();
@@ -732,8 +1130,9 @@ async function settingsDialog(){
       ${CHS.map(c => `<div class="so-row"><label>${CH[c]}</label><input type="text" data-slots="${c}" value="${esc(((st.slots || {})[c] || []).join(", "))}" style="width:100%"></div>`).join("")}</div>
     <div class="set-sec"><h3>Trackable links</h3>
       ${["facebook", "linkedin"].map(c => `<label style="display:flex;gap:6px"><input type="checkbox" data-utm="${c}" ${(st.utm || {})[c] ? "checked" : ""}> Add UTMs to ${CH[c]} links</label>`).join("")}
+      <label style="display:flex;gap:6px"><input type="checkbox" data-utm="story" ${(st.utm || {}).story !== false ? "checked" : ""}> Add UTMs to story link stickers (Instagram and Facebook stories)</label>
       <div class="so-row" style="margin-top:6px"><label>utm_campaign when a post has no name</label><input type="text" id="soCamp" value="${esc(st.utm_campaign || "")}"></div>
-      <p class="hint">utm_source = the channel, utm_medium = social, utm_campaign = the post's name. Links that already have UTMs are left alone. Instagram has no clickable links.</p></div>
+      <p class="hint">utm_source = the channel, utm_medium = social, utm_campaign = the post's name. Links that already have UTMs are left alone. Instagram has no clickable links in posts.<br>Story link stickers: utm_source = the channel, utm_medium = story, utm_campaign = the set's campaign (else this setting, else the set's name), utm_content = the day and frame (27dec-f3), utm_source_platform = marketing-studio, utm_creative_format = story-link. Kept to 200 characters, the most Instagram's sticker opens: the last two go first when a link is long. A UTM already on the link is kept as it is. The link you type stays clean; the UTMs are added when it goes out.</p></div>
     <div class="set-sec"><h3>LinkedIn</h3><p>${s.linkedin_connected ? "Connected." : "Not connected."}</p>
       <p class="hint"><b>Connect LinkedIn:</b> 1. Confirm the Master Liveaboards company page and who its admins are. 2. Create a LinkedIn developer app and apply for the Community Management API (LinkedIn approves it, this can take weeks). 3. A page admin signs in once to give the app w_organization_social. 4. Add the token and the page URN in Setup > LinkedIn (Access token, Organisation URN). Studio never shows the token.</p>
       <button id="soLiTest">Test connection</button> <span id="soLiOut" class="hint"></span></div>`, [["Close", () => dlg.close()], ["Save", saveSet, "primary"]]);
@@ -752,6 +1151,246 @@ async function settingsDialog(){
     for (const k of tf) delete b[k];
     try { await sapi("settings", b); toast("Saved"); dlg.close(); SO.quick = null; await loadState(); draw() } catch(e) { toast(e.message) }
   }
+}
+
+// ---------- Stories: review story sets as real story previews, fix the sticker, approve, send the approved ones ----------
+const approved = p => p.approval === "approved" && p.approved_by === "you";
+const storyState = p => p.status === "draft" ? (approved(p) ? "approved" : "draft") : p.status === "bs_pending" ? "waiting"
+  : p.status === "bs_scheduled" ? "scheduled" : p.status === "bs_failed" ? "failed" : p.status;
+const STORY_CHIP = {draft: ["draft", "Draft"], approved: ["approved", "Approved"], waiting: ["bs_pending", "Waiting for Business Suite"],
+  scheduled: ["bs_scheduled", "Scheduled in Business Suite"], failed: ["failed", "Failed"]};
+const storyChip = p => { const [c, t] = STORY_CHIP[storyState(p)] || [p.status, stWord(p.status)]; return `<span class="so-st ${esc(c)}">${esc(t)}</span>` };
+const sendable = p => ["draft", "bs_failed"].includes(p.status) && approved(p) && p.when && p.check && p.check.ok;
+const stLocked = p => Object.values(p.results || {}).some(r => ["bs_pending", "bs_scheduled", "scheduled", "publishing"].includes(r.status));
+const stFilt = () => ({sf: SO.sf || "all", sq: SO.sq || "", sr: SO.sr || "upcoming"});
+function storySets(){
+  const {sq, sr} = stFilt(), today = new Date(); today.setHours(0, 0, 0, 0);
+  return (SO.state.posts || []).filter(p => p.format === "story")
+    .filter(p => sr === "all" || !p.when || new Date(p.when) >= today || ["draft", "bs_pending", "bs_failed"].includes(p.status))  // past: only what still needs you
+    .filter(p => !sq || (p.title || "").toLowerCase().includes(sq.toLowerCase()))
+    .sort((a, b) => (a.when || "9999").localeCompare(b.when || "9999"));
+}
+async function loadStories(){
+  const main = byId("soMain"); if (!SO.state) main.innerHTML = `<div class="empty">Loading ...</div>`;
+  await loadState(); drawStories();
+}
+function drawStories(){
+  const main = byId("soMain"); if (SO.view !== "stories") return;
+  const {sf, sq, sr} = stFilt(), all = storySets(), list = all.filter(p => sf === "all" || storyState(p) === sf);
+  const n = k => all.filter(p => storyState(p) === k).length, ready = all.filter(sendable);
+  const tz = ptz(), dayKey = p => p.when ? new Date(p.when).toLocaleDateString("en-GB", {timeZone: tz, weekday: "long", day: "numeric", month: "long", year: "numeric"}) : "No time yet";
+  const groups = []; for (const p of list){ const k = dayKey(p); const g = groups.find(x => x[0] === k); if (g) g[1].push(p); else groups.push([k, [p]]) }
+  main.innerHTML = `<div class="so-stbar" role="toolbar" aria-label="Story sets">
+      <span class="cnt" id="soStCnt">${all.length} story set${all.length === 1 ? "" : "s"} · ${n("approved")} approved · ${n("waiting")} waiting · ${n("scheduled")} scheduled</span>
+      <select id="soStRange" aria-label="Which story sets"><option value="upcoming" ${sr === "upcoming" ? "selected" : ""}>From today</option><option value="all" ${sr === "all" ? "selected" : ""}>All, also past</option></select>
+      <select id="soStF" aria-label="Status">${[["all", "All statuses"], ["draft", "Draft"], ["approved", "Approved"], ["waiting", "Waiting for Business Suite"], ["scheduled", "Scheduled in Business Suite"], ["failed", "Failed"]].map(([v, t]) => `<option value="${v}" ${sf === v ? "selected" : ""}>${t}</option>`).join("")}</select>
+      <input type="search" id="soStQ" placeholder="Search titles, e.g. Flash Sale" aria-label="Search story set titles" value="${esc(sq)}">
+      <button class="primary" id="soStSend" ${ready.length ? "" : "disabled"} title="${ready.length ? "Sends every approved story set whose checks pass" : "Press Approve under a story set first: only approved sets go to Business Suite"}">${ready.length ? `Send approved to Business Suite (${ready.length})` : "Approve a story set to send it"}</button></div>
+    <div class="so-stw"><div class="so-stl">${groups.map(([k, ps], gi) => `<section class="so-dsec" aria-label="${esc(k)}"><div class="so-dsech">
+        <span class="so-sday">${esc(k)}${k !== "No time yet" ? ` <span class="tz">(${esc(tzCity(tz))} time)</span>` : ""}</span>
+        <span class="cnt">${ps.length} set${ps.length === 1 ? "" : "s"} · ${ps.reduce((a, p) => a + (p.media || []).length, 0)} posts</span>
+        <button class="ghost" data-daylink="${gi}" title="Put one link on every frame of every story set this day">Same link on all posts this day ...</button></div>
+      ${ps.map(setHTML).join("")}</section>`).join("") || `<div class="empty">No story sets${sq || sf !== "all" ? " with these filters" : sr === "upcoming" ? " from today on" : ""}. Make one with New post, post type Story.</div>`}</div>
+      <aside class="so-stp" id="soStP" aria-label="Selected post"></aside></div>`;
+  const bar = main.querySelector(".so-stbar"); main.style.setProperty("--sth", (bar ? bar.offsetHeight : 0) + "px");
+  SO.stDays = groups;
+  if (SO.sel && !list.some(p => p.id === SO.sel.id)) SO.sel = null;
+  for (const p of list) mountSet(p.id);
+  drawSel();
+  main.querySelectorAll("[data-daylink]").forEach(b => b.onclick = () => dayLink(+b.dataset.daylink));
+  const q = id => main.querySelector(id);
+  q("#soStRange").onchange = e => { SO.sr = e.target.value; drawStories() };
+  q("#soStF").onchange = e => { SO.sf = e.target.value; drawStories() };
+  q("#soStQ").oninput = e => { SO.sq = e.target.value; clearTimeout(SO.sqT); SO.sqT = setTimeout(() => { drawStories(); const x = byId("soStQ"); x.focus(); x.setSelectionRange(x.value.length, x.value.length) }, 250) };
+  q("#soStSend").onclick = sendApproved;
+  main.onclick = null; main.ondragstart = main.ondragover = main.ondrop = null;
+}
+const sget = id => (SO.state.posts || []).find(p => p.id === id);
+// one story set: a header, then each frame as its own story post card (each frame goes out as its own story)
+const dayLink = gi => { const g = (SO.stDays || [])[gi]; if (g) sameLinkDialog(g[1].map(p => p.id), `every story set on ${g[0]}`) };
+// the checks that belong to one frame ("Story frame 3: ...", "Story link (frame 3): ...") -> {problems, warnings}
+function frameChecks(p, i){
+  const mine = x => new RegExp(`frame ${i + 1}\\b`).test(x) && /^Story (frame|link)/.test(x);
+  return {problems: ((p.check || {}).problems || []).filter(mine), warnings: ((p.check || {}).warnings || []).filter(mine)};
+}
+const setLevel = p => ((p.check || {}).problems || []).filter(x => !/^Story (frame|link \(frame)/.test(x));
+const isSel = (id, i) => SO.sel && SO.sel.id === id && SO.sel.i === i;
+// one story set: a one-line header, then each frame as its own story post card (each frame goes out as its own story)
+function setHTML(p){
+  return `<div class="so-set" data-set="${esc(p.id)}"><div class="so-seth" data-sethd></div>
+    <div class="so-fgrid">${(p.media || []).map((_, i) => `<div class="so-fc ${isSel(p.id, i) ? "sel" : ""}" data-fc="${i}"><div data-phbox></div><div class="so-fcl" data-fcl></div></div>`).join("") || `<div class="hint">No frames yet: open it in the editor.</div>`}</div></div>`;
+}
+function dynHTML(p){
+  const ro = stLocked(p), ap = approved(p), st = storyState(p), chip = ["waiting", "scheduled", "failed"].includes(st) ? storyChip(p) : "";
+  const lv = setLevel(p);
+  return `<div class="l"><b class="t" title="${esc(p.title || "Story set")}">${esc(p.title || "Story set")}</b>
+      <span class="w">${bothTimes(p.when, true)}</span>
+      <span class="cl">${(p.channels || []).map(c => `<span class="so-ci ${esc(c)}" title="${esc(CH[c])}" aria-label="${esc(CH[c])}">${c === "instagram" ? "IG" : c === "facebook" ? "FB" : "LI"}</span>`).join("")}</span>
+      <span class="n">${(p.media || []).length} posts</span>${chip}</div>
+    <div class="r"><button data-scappr class="appr ${ap ? "on" : ""}" aria-pressed="${ap}" ${ro ? "disabled" : ""} title="${ap ? "Approved by you: click to take the approval back" : "The links are on the right designs: approve it"}">${ap ? "Approved" : "Approve"}</button>
+      <button class="ghost" data-scplay ${(p.media || []).length ? "" : "disabled"} aria-label="Play ${esc(p.title || "the story set")} as a story">Play</button>
+      ${ro ? "" : `<button class="ghost" data-scsame title="Put one link on every frame of this set">Same link on all frames</button>`}
+      <button class="ghost icon" data-scopen title="Open in editor" aria-label="Open ${esc(p.title || "the story set")} in the editor"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/></svg></button></div>
+    ${lv.length || Object.values(p.results || {}).some(r => r.status === "bs_failed" && r.error) ? `<div class="pr">${esc([...lv, ...Object.values(p.results || {}).filter(r => r.status === "bs_failed" && r.error).map(r => "Business Suite: " + r.error)].join(" · "))}</div>` : ""}`;
+}
+function lineHTML(p, i){
+  const l = linkAt(p, i), c = frameChecks(p, i), dot = c.problems.length ? "bad" : c.warnings.length ? "warn" : "";
+  const tip = [...c.problems, ...c.warnings].join("\n");
+  return `${dot ? `<span class="dot ${dot}" title="${esc(tip)}" aria-label="${esc(tip)}"></span>` : ""}${l
+    ? `<button class="chip" data-fcsel title="${esc(l.url || "No URL yet")}">${esc(linkLabel(l))}</button>`
+    : `<span class="no">No link</span>${stLocked(p) ? "" : `<button class="add" data-fcadd aria-label="Add a link to frame ${i + 1}">+ Add</button>`}`}`;
+}
+function mountSet(id){
+  const el = [...document.querySelectorAll("[data-set]")].find(x => x.dataset.set === id); if (!el || !sget(id)) return;
+  const hd = el.querySelector("[data-sethd]");
+  const card = i => el.querySelector(`[data-fc="${i}"]`);
+  const line = i => { const c = card(i).querySelector("[data-fcl]"); c.innerHTML = lineHTML(sget(id), i);
+    const sel = c.querySelector("[data-fcsel]"); if (sel) sel.onclick = () => select(id, i);
+    const add = c.querySelector("[data-fcadd]"); if (add) add.onclick = () => { setLink(sget(id), i, {}); phone(i); line(i); select(id, i); saveCard(id, refresh) } };
+  const phone = i => mountPhone(card(i).querySelector("[data-phbox]"), `fr:${id}:${i}`, {get: () => sget(id), edit: !stLocked(sget(id)), single: i, mini: true,
+    onTap: () => select(id, i),
+    onMove: (fi, x, y) => { setLink(sget(id), fi, {x, y}); phone(fi); if (isSel(id, fi)) drawSel(); saveCard(id, refresh) }});
+  function refresh(){ dyn(); (sget(id).media || []).forEach((_, i) => line(i)); if (SO.sel && SO.sel.id === id) drawSel(true) }
+  function dyn(){ hd.innerHTML = dynHTML(sget(id));
+    hd.querySelector("[data-scopen]").onclick = () => openPost(id);
+    hd.querySelector("[data-scplay]").onclick = () => playSet(id);
+    const same = hd.querySelector("[data-scsame]"); if (same) same.onclick = () => sameLinkDialog([id], "this story set");
+    hd.querySelector("[data-scappr]").onclick = async e => { const b = e.currentTarget; b.disabled = true;
+      try { const r = await sapi(approved(sget(id)) ? "unapprove" : "approve", {id, pressed: "user"}); putPost(r); dyn(); storyCounts() }
+      catch(err) { b.disabled = false; toast(err.message) } };
+  }
+  (SO.stMount = SO.stMount || {})[id] = {phone, line, refresh};
+  (sget(id).media || []).forEach((_, i) => { phone(i); line(i) });
+  dyn();
+}
+function select(id, i){
+  document.querySelectorAll(".so-fc.sel").forEach(x => x.classList.remove("sel"));
+  SO.sel = {id, i};
+  const el = [...document.querySelectorAll("[data-set]")].find(x => x.dataset.set === id), c = el && el.querySelector(`[data-fc="${i}"]`);
+  if (c) c.classList.add("sel");
+  drawSel();
+}
+// the Selected post panel: that frame large, with every link control. Nothing selected: what to do, and the days' Same link
+function drawSel(checksOnly){
+  const box = document.getElementById("soStP"); if (!box) return;
+  const sel = SO.sel, p = sel && sget(sel.id);
+  if (!p){
+    box.innerHTML = `<div class="so-stpi"><h3>Selected post</h3><p class="hint" style="margin:0 0 12px">Click a post to check it here, large: step through its link, fix the URL and the sticker text, drag the sticker. Each frame is its own story on Instagram and can have one link.</p>
+      <p class="hint" style="margin:0 0 12px">When a set looks right, press <b>Approve</b> on its line, then <b>Send approved to Business Suite</b> at the top.</p>
+      ${(SO.stDays || []).length ? `<p class="hint" style="margin:0">Same link on all posts of a day:</p><div class="days">${SO.stDays.map(([k, ps], gi) => `<button class="ghost" data-seldl="${gi}" title="Same link on all posts this day">${esc(ps[0].when ? new Date(ps[0].when).toLocaleDateString("en-GB", {timeZone: ptz(), weekday: "short", day: "numeric", month: "short"}) : "No time yet")}</button>`).join("")}</div>` : ""}</div>`;
+    box.querySelectorAll("[data-seldl]").forEach(b => b.onclick = () => dayLink(+b.dataset.seldl));
+    return;
+  }
+  const i = sel.i, n = (p.media || []).length, ro = stLocked(p), c = frameChecks(p, i);
+  const checks = `${c.problems.map(x => `<div class="so-prob">${esc(x)}</div>`).join("")}${c.warnings.map(x => `<div class="so-warn">${esc(x)}</div>`).join("")}`;
+  if (checksOnly && box.querySelector("[data-selchk]")){ box.querySelector("[data-selchk]").innerHTML = checks; return }
+  box.innerHTML = `<div class="so-stpi"><div class="hd"><div><b>${esc(p.title || "Story set")}</b><span class="hint" style="margin:0">Frame ${i + 1} of ${n} · ${esc(bothTimes(p.when))}</span></div>
+      <button class="ghost close" data-selx aria-label="Close the selected post">Close</button></div>
+    <div class="nav"><button class="ghost" data-selp ${i ? "" : "disabled"} aria-label="Previous frame">‹ Frame ${i}</button><button class="ghost" data-seln ${i < n - 1 ? "" : "disabled"} aria-label="Next frame">Frame ${i + 2} ›</button></div>
+    <div data-lpbox></div><div data-selchk>${checks}</div><div data-phbox></div>
+    <label class="camp">Campaign for this set (utm_campaign)<input type="text" data-selcamp value="${esc(p.campaign || "")}" placeholder="${esc((p.story_tracking || {}).campaign || "")}" ${ro ? "disabled" : ""}></label></div>`;
+  const phone = () => mountPhone(box.querySelector("[data-phbox]"), `sel:${p.id}:${i}`, {get: () => sget(sel.id), edit: !ro, single: i, pane: true,
+    onMove: (fi, x, y) => { setLink(sget(sel.id), fi, {x, y}); phone(); other(fi); saveCard(sel.id, after) }});
+  const other = fi => { const m = (SO.stMount || {})[sel.id]; if (m){ m.phone(fi); m.line(fi) } };
+  const after = () => { const m = (SO.stMount || {})[sel.id]; if (m) m.refresh(); else drawSel(true) };
+  const panel = () => { const b = box.querySelector("[data-lpbox]"), cur = sget(sel.id); b.innerHTML = linkPanelHTML(cur, i, stLocked(cur));
+    wireLinkPanel(b, () => sget(sel.id), i, kind => { phone(); other(i); if (kind === "set") panel(); saveCard(sel.id, after) }) };
+  phone(); panel();
+  const camp = box.querySelector("[data-selcamp]");
+  if (camp) camp.oninput = e => { sget(sel.id).campaign = e.target.value; const t = box.querySelector("[data-lptrk]");
+    trackInto(t, () => sget(sel.id), () => (linkAt(sget(sel.id), i) || {}).url, i); saveCard(sel.id, after) };
+  box.querySelector("[data-selx]").onclick = () => { SO.sel = null; document.querySelectorAll(".so-fc.sel").forEach(x => x.classList.remove("sel")); drawSel() };
+  box.querySelector("[data-selp]").onclick = () => select(sel.id, i - 1);
+  box.querySelector("[data-seln]").onclick = () => select(sel.id, i + 1);
+}
+function playSet(id){
+  const p = sget(id); if (!p) return;
+  showDialog("Play: " + (p.title || "Story set"), `<div class="so-play" data-phbox></div><p class="hint" style="text-align:center;margin:8px 0 0">Click the left or right half, or use the arrow keys, to step through the frames.</p>`, [["Close", () => dlg.close()]]);
+  const key = "play:" + id; PH[key] = {i: 0, play: (p.media || []).length > 1};
+  mountPhone(document.querySelector("#dlgB [data-phbox]"), key, {get: () => sget(id), edit: false, big: true});
+}
+// Same link on every frame of the given sets (a day, or one set): URL (typed, a trip, or one already used), text, position
+function sameLinkDialog(ids, scope, st){
+  st = st || {url: "", text: "", pos: "bottom"};
+  const sets = ids.map(sget).filter(Boolean), open = sets.filter(p => !stLocked(p)), frames = open.reduce((a, p) => a + (p.media || []).length, 0);
+  const used = [...new Set(sets.flatMap(p => (p.story_links || []).map(l => l.url)).filter(Boolean))];
+  const srcs = sets.flatMap(p => (p.story_links || []).filter(l => l.frame != null).map(l => ({key: `${p.id}:${l.frame}`, x: l.x, y: l.y,
+    label: `Same as frame ${l.frame + 1}${sets.length > 1 ? " of " + (p.title || "a set").slice(0, 40) : ""} (${posShort(l.x, l.y)})`})));
+  showDialog("Same link on all posts", `<p>One link on every frame of ${esc(scope)}: <b>${frames} post${frames === 1 ? "" : "s"}</b> in ${open.length} set${open.length === 1 ? "" : "s"}.${sets.length > open.length ? ` ${sets.length - open.length} set(s) with Business Suite are left as they are.` : ""}</p>
+    <div class="so-lp"><label>Link URL<span class="row"><input type="text" id="soSlU" value="${esc(st.url)}" placeholder="https://..."><button id="soSlTrip">Link to a trip</button></span></label>
+      ${used.length ? `<div class="qp"><span>Used here:</span>${used.map(u => `<button class="chip" data-slu="${esc(u)}" title="${esc(u)}">${esc(shortUrl(u))}</button>`).join("")}</div>` : ""}
+      <div class="trk" id="soSlTrk" aria-live="polite"></div>
+      <label>Sticker text (up to 25; empty = the link's domain)<input type="text" id="soSlT" maxlength="25" value="${esc(st.text)}" placeholder="See this trip"></label>
+      <fieldset class="so-slpos"><legend>Position on every frame</legend>
+        <label><input type="radio" name="soSlP" value="bottom" ${st.pos === "bottom" ? "checked" : ""}> Centre bottom</label>
+        <label><input type="radio" name="soSlP" value="middle" ${st.pos === "middle" ? "checked" : ""}> Centre middle</label>
+        ${srcs.length ? `<label><input type="radio" name="soSlP" value="same" ${st.pos.startsWith("same") ? "checked" : ""}> <select id="soSlS" aria-label="Copy the position of">${srcs.map(x => `<option value="${esc(x.key)}" ${st.pos === "same:" + x.key ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>` : ""}
+      </fieldset></div>`, [["Back", () => dlg.close()], ["Apply", () => apply(), "primary"]]);
+  const read = () => { st.url = document.getElementById("soSlU").value.trim(); st.text = document.getElementById("soSlT").value;
+    const r = document.querySelector("[name=soSlP]:checked"), sel = document.getElementById("soSlS");
+    st.pos = !r ? "bottom" : r.value === "same" && sel ? "same:" + sel.value : r.value };
+  document.getElementById("soSlTrip").onclick = () => { read(); tripPicker(t => { st.url = t.url; if (!st.text) st.text = "See this trip"; sameLinkDialog(ids, scope, st) }) };
+  const prev = () => { const p0 = open[0] || sets[0]; if (!p0) return; const t = document.getElementById("soSlTrk");
+    trackInto(t, () => p0, () => document.getElementById("soSlU").value.trim(), 0);
+    if (t && !t._lab){ t._lab = 1; t.insertAdjacentHTML("beforebegin", `<span class="hint" style="margin:0">Example for frame 1 of ${esc(p0.title || "the first set")}; each post gets its own utm_content and utm_source.</span>`) } };
+  document.getElementById("soSlU").oninput = prev; prev();
+  document.querySelectorAll("[data-slu]").forEach(b => b.onclick = () => { document.getElementById("soSlU").value = b.dataset.slu; prev() });
+  const sel = document.getElementById("soSlS"); if (sel) sel.onchange = () => { const r = document.querySelector("[name=soSlP][value=same]"); if (r) r.checked = true };
+  async function apply(){
+    read();
+    if (!st.url) return toast("Give the link a URL");
+    const src = st.pos.startsWith("same:") ? srcs.find(x => "same:" + x.key === st.pos) : null;
+    const [x, y] = src ? [src.x, src.y] : st.pos === "middle" ? [0.5, 0.5] : [0.5, LINK_Y];
+    const body = {ids: open.map(p => p.id), link: {url: st.url, text: st.text.trim(), x, y}};
+    let dry; try { dry = await sapi("apply_link", {...body, dry_run: true}) } catch(e) { return toast(e.message) }
+    const go = async () => { try { const r = await sapi("apply_link", body); dlg.close();
+        toast(`Link set on ${r.frames} post${r.frames === 1 ? "" : "s"}${r.replaced ? `, ${r.replaced} replaced` : ""}`) } catch(e) { return toast(e.message) }
+      await loadState(); drawStories() };
+    if (!dry.replaced) return go();
+    showDialog("Replace the links?", `<p>This replaces <b>${dry.replaced} link${dry.replaced === 1 ? "" : "s"}</b> already on these posts, and puts the new link on all ${dry.frames}.</p>
+      ${dry.sets.filter(r => r.replaced).map(r => `<div class="so-warn">${esc(r.title || "Story set")}: ${r.replaced} link${r.replaced === 1 ? "" : "s"} replaced</div>`).join("")}`,
+      [["Back", () => sameLinkDialog(ids, scope, st)], [`Replace ${dry.replaced} and apply`, go, "primary"]]);
+  }
+}
+function putPost(r){ const a = SO.state.posts || [], i = a.findIndex(x => x.id === r.id); if (i >= 0) a[i] = r; else a.push(r) }
+// the sticker, its text and URL are saved through the editor's own save route, about half a second after the last change
+function saveCard(id, then){
+  SO.cardT = SO.cardT || {}; clearTimeout(SO.cardT[id]);
+  SO.cardT[id] = setTimeout(async () => {
+    const p = sget(id); if (!p) return;
+    try { const keep = p.story_links, camp = p.campaign || ""; const r = await sapi("save", {id, post: {story_links: keep, campaign: camp}, by: "you"}); putPost({...r, story_links: keep, campaign: r.campaign}); then() }
+    catch(e) { toast(e.message) }
+  }, 600);
+}
+function storyCounts(){
+  const all = storySets(), n = k => all.filter(p => storyState(p) === k).length, ready = all.filter(sendable);
+  const c = byId("soStCnt"); c.textContent = `${all.length} story set${all.length === 1 ? "" : "s"} · ${n("approved")} approved · ${n("waiting")} waiting · ${n("scheduled")} scheduled`;
+  const b = byId("soStSend"); b.disabled = !ready.length; b.textContent = ready.length ? `Send approved to Business Suite (${ready.length})` : "Approve a story set to send it";
+  b.title = ready.length ? "Sends every approved story set whose checks pass" : "Press Approve under a story set first: only approved sets go to Business Suite";
+}
+function setRow(p, checked){
+  return `<label style="display:flex;gap:8px;align-items:flex-start;margin:6px 0"><input type="checkbox" data-pid="${esc(p.id)}" ${checked ? "checked" : ""}>
+    <span><b>${esc(p.title || "Story set")}</b><br><span class="hint" style="margin:0">${(p.media || []).length} frames · ${esc((p.channels || []).map(c => CH[c]).join(" and "))} · ${esc(bothTimes(p.when))}${(p.story_links || []).filter(l => l.url).length ? " · links on " + esc((p.story_links || []).filter(l => l.url).map(l => "frame " + (l.frame + 1)).join(", ")) : " · no link"}</span></span></label>`;
+}
+// send the ticked story sets one by one (send_to_bs, the user's press) and show what happened to each
+async function sendSets(ids, nameOf){
+  const out = [];
+  for (const id of ids){
+    try { out.push([id, await sapi("send_to_bs", {id, pressed: "user", ...teamExtra()})]) }
+    catch(e) { out.push([id, {ok: false, message: e.message}]) }
+  }
+  showDialog("Push SoMe", out.map(([id, r]) => `<div class="${r.ok ? "so-okk" : "so-prob"}"><b>${esc(nameOf(id))}</b>: ${esc(r.ok ? "sent to Business Suite" : r.needs_approval ? "needs approval first" : (r.message || "not sent"))}${(r.problems || []).map(x => `<br>${esc(x)}`).join("")}</div>`).join(""), [["Close", () => dlg.close()]]);
+  await loadState();
+}
+function sendApproved(){
+  const ready = storySets().filter(sendable);
+  if (!ready.length) return toast("No approved story sets with passing checks");
+  showDialog("Send approved to Business Suite?", `<p>These approved story sets are marked <b>Waiting for Business Suite</b>; the browser agent schedules them there. Nothing is sent to Meta from Studio. Untick any you want to keep back.</p>${ready.map(p => setRow(p, true)).join("")}`,
+    [["Back", () => dlg.close()], ["Send to Business Suite", async () => {
+      const ids = [...document.querySelectorAll("#dlgB [data-pid]:checked")].map(x => x.dataset.pid);
+      if (!ids.length) return toast("Tick at least one story set");
+      await sendSets(ids, id => (ready.find(p => p.id === id) || {}).title || id); draw();
+    }, "live"]]);
 }
 
 // ---------- feed preview ----------
@@ -834,5 +1473,27 @@ async function loadLibrary(){
 }
 
 window.AREAS = window.AREAS || {};
-window.AREAS.social = {label: "SoMe", render, open: (coll, id) => openPost(id)};  // [team live] open: jump to a post
+// Push live while in SoMe pushes only SoMe (never the Ads draft): pick which story sets go to Business Suite. The open one
+// is ticked; nothing else is. Each tick is the same Send to Business Suite as the editor button (pressed:"user").
+async function pushSome(){
+  await loadState();
+  const drafts = (SO.state.posts || []).filter(p => p.format === "story" && p.status === "draft");
+  const ready = drafts.filter(p => p.when && p.check && p.check.ok), blocked = drafts.filter(p => !ready.includes(p));
+  const open = SO.post && SO.post.id;
+  const note = `<p class="hint">Push live here only pushes SoMe. The Ads draft is not touched: open Ads to push it. Feed posts use Schedule or Post now in the post.</p>`;
+  const bl = blocked.length ? `<p class="hint">Not ready (fix in the post first):</p>${blocked.map(p => `<div class="so-warn">${esc(p.title || "Story set")}: ${esc(((p.check && p.check.problems) || []).join("; ") || "no planned time")}</div>`).join("")}` : "";
+  if (!ready.length) return showDialog("Push SoMe", `<p>No story sets are ready to send.</p>${bl}${note}`, [["Close", () => dlg.close()]]);
+  const tick = p => SO.view === "stories" ? approved(p) : p.id === open || (!open && ready.length === 1);
+  const rows = ready.map(p => setRow(p, tick(p))).join("");
+  showDialog("Push SoMe: send story sets to Business Suite", `<p>Tick what goes out now. Each one is marked <b>Waiting for Business Suite</b>; the browser agent schedules it there. Nothing is sent to Meta from Studio.</p>${rows}${bl}${note}`,
+    [["Back", () => dlg.close()], ["Send to Business Suite", async () => {
+      const ids = [...document.querySelectorAll("#dlgB [data-pid]:checked")].map(x => x.dataset.pid);
+      if (!ids.length) return toast("Tick at least one story set");
+      await sendSets(ids, id => (ready.find(p => p.id === id) || {}).title || id);
+      if (open){ const np = (SO.state.posts || []).find(p => p.id === open); if (np) SO.post = np }
+      draw(); if (SO.post && typeof drawEditor === "function") drawEditor();
+    }, "live"]]);
+}
+
+window.AREAS.social = {label: "SoMe", render, push: pushSome, open: (coll, id) => openPost(id)};  // [team live] open: jump to a post
 })();

@@ -1845,6 +1845,9 @@ async function liveHistory(){
   document.querySelectorAll("[data-undo]").forEach(b => b.onclick = () => liveUndo(b.dataset.undo));
 }
 $("#pushHdr").onclick = async () => {  // a running push opens its progress instead
+  // Push live is per lane: an area with its own push (SoMe) pushes only that area, never the Ads draft
+  const own = !document.body.classList.contains("ov") && S.area !== "ads" && AREAS[S.area] && AREAS[S.area].push;
+  if (own) return AREAS[S.area].push();
   if (S.area !== "ads" || document.body.classList.contains("ov")) setArea("ads");  // U23: from Overview, Email, SEO ... back to Ads
   await asFlush(); await poll(true); livePreview() };
 
@@ -2461,6 +2464,8 @@ function setArea(name){
   document.body.classList.toggle("area", name !== "ads");
   $("#areaTabs").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.area === name));
   if (document.body.classList.contains("ov")) setMode(false); else markCurrent();
+  const own = name !== "ads" && AREAS[name] && AREAS[name].push;  // Push live per lane: say what it pushes here
+  if (own) $("#pushHdr").title = `Push only ${AREAS[name].label || name}: pick what goes out. The Ads draft is not touched.`;
   if (name !== "ads"){ const el = $("#areaPage"); el.innerHTML = ""; try { AREAS[name].render(el) } catch(e) { console.error("Studio: area " + name, e); el.innerHTML = `<div class="prob">${esc(friendlyErr(e))}</div>` } }
 }
 $("#areaTabs").onclick = e => { const b = e.target.closest("[data-area]"); if (b) setArea(b.dataset.area) };

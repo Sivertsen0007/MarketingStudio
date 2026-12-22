@@ -494,6 +494,8 @@ class H(BaseHTTPRequestHandler):
             return self._run(scheduler.status)
         if u.path == "/api/health":
             return self._run(lambda: {"summary": health.summary(), **(health.cached() or {"checked_at": None, "results": []})})
+        if u.path == "/api/social/media":  # a stored SoMe file (post media, story frames): no Meta ad account needed to show it
+            return self._media(q.get("id"))
         if u.path == "/api/meta/countries":  # the country list + quick groups for the ad set location picker (no network)
             return self._run(geo_countries.for_ui)
         if u.path == "/api/meta/status":  # read-only: live status / review of pushed Meta objects

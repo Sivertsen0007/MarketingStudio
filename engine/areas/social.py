@@ -188,6 +188,11 @@ def check(post, links=True):
     if missing:
         res["problems"].append(f"media item(s) {', '.join(map(str, missing))} not found on this Mac: add the file again")
         res["ok"] = False
+    if is_story(post):
+        long_ = story_long_links(post)
+        if long_:
+            res["problems"] += long_
+            res["ok"] = False
     return res
 
 
@@ -224,18 +229,58 @@ def story_campaign(p):
     return plan.slug(p.get("title")) or "story"
 
 
+# Instagram's link sticker does not open a long link: tested 22 Dec 2026 on a live story, 195 characters opened and 236
+# did not. The tracked link is kept to STORY_URL_MAX by dropping the least needed UTMs first (see story_final_url).
+STORY_URL_MAX = 200
+
+
+def _story_day(p):
+    t = store.parse_when(p.get("when")) if p.get("when") else None
+    return t.strftime("%d%b").lower() if t else ""
+
+
 def story_params(p, frame, channel):
-    base = plan.slug(p.get("title")) or p.get("id") or "story"
+    """The UTMs for one frame on one channel: utm_content is the set's day and the frame (27dec-f3), short on purpose."""
+    day = _story_day(p)
     return [("utm_source", channel), ("utm_medium", "story"), ("utm_campaign", story_campaign(p)),
-            ("utm_content", f"{base}-f{frame + 1}"), ("utm_source_platform", "marketing-studio"),
-            ("utm_creative_format", "story-link-sticker")]
+            ("utm_content", f"{day}-f{frame + 1}" if day else f"f{frame + 1}"), ("utm_source_platform", "marketing-studio"),
+            ("utm_creative_format", "story-link")]
+
+
+# what goes first when a tracked link is over STORY_URL_MAX
+_STORY_DROP = ("utm_creative_format", "utm_source_platform")
 
 
 def story_final_url(p, url, frame, channel):
-    """The URL that goes on the sticker for one frame on one channel (UTMs added when tracking is on)."""
+    """The URL that goes on the sticker for one frame on one channel (UTMs added when tracking is on). Kept to
+    STORY_URL_MAX where it can be: the extra UTMs are dropped first, then utm_content is cut to the frame number."""
     if not url or not story_utm_on(p) or frame is None:
         return url
-    return plan.add_params(url, story_params(p, frame, channel))
+    params = story_params(p, frame, channel)
+    out = plan.add_params(url, params)
+    for name in _STORY_DROP:
+        if len(out) <= STORY_URL_MAX:
+            return out
+        params = [x for x in params if x[0] != name]
+        out = plan.add_params(url, params)
+    if len(out) > STORY_URL_MAX:
+        params = [(k, f"f{frame + 1}" if k == "utm_content" else v) for k, v in params]
+        out = plan.add_params(url, params)
+    return out
+
+
+def story_long_links(p):
+    """Problems for sticker links Instagram would not open (over STORY_URL_MAX, with tracking where it is on)."""
+    out = []
+    for lk in p.get("story_links") or []:
+        if not lk.get("url") or lk.get("frame") is None:
+            continue
+        n = max(len(story_final_url(p, lk["url"], lk["frame"], c) or "") for c in story_channels(p))
+        if n > STORY_URL_MAX:
+            out.append(f"Story link (frame {lk['frame'] + 1}): the link is {n} characters"
+                       f"{' with tracking' if story_utm_on(p) else ''}; Instagram's link sticker doesn't open links over "
+                       f"{STORY_URL_MAX}: use a shorter URL or a shorter campaign name")
+    return out
 
 
 def story_channels(p):

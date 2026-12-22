@@ -16,8 +16,8 @@ stop and report `bs_failed` with what you saw rather than guessing.
    (`{instagram: ..., facebook: ...}`: the link with Studio's UTMs for that channel and frame), `text`, `x`, `y` as
    fractions of the frame, and `pixel` = the centre on 1080x1920). A set can have links on several frames, or on none.
    **Always paste `final_url` for the channel you are scheduling, never `url`.** Studio adds the UTMs (utm_source = the
-   channel, utm_medium = story, utm_campaign, utm_content = set and frame, utm_source_platform = marketing-studio,
-   utm_creative_format = story-link-sticker); do not add or change any yourself.
+   channel, utm_medium = story, utm_campaign, utm_content = the set's day and frame, e.g. 27dec-f3, utm_source_platform = marketing-studio,
+   utm_creative_format = story-link). A tracked link is kept to 200 characters (Instagram's sticker didn't open a 236-character link in a test on 22 Dec 2026; 195 opened): utm_creative_format goes first, then utm_source_platform, then utm_content becomes just the frame; a link still over 200 is a problem to fix. Do not add, change or shorten any yourself.
 2. Fill Business Suite's story composer as below, schedule it, verify it.
 3. `social_story_mark` (MCP): `{id, channel: "all" (or one channel), status: "bs_scheduled", note, screenshot}` once it is
    verified, or `status: "bs_failed"` with what went wrong in `note`. Only waiting sets can be marked.

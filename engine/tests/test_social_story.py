@@ -503,7 +503,7 @@ class McpStoryTools(unittest.TestCase):
         self.assertEqual(s["frames"][1]["link"], lk)
         self.assertEqual(sorted(lk["final_url"]), ["facebook", "instagram"])
         self.assertTrue(lk["final_url"]["instagram"].startswith("https://www.masterliveaboards.com/komodo/?utm_source=instagram&utm_medium=story"))
-        self.assertIn("utm_content=komodo-story-f2", lk["final_url"]["facebook"])
+        self.assertRegex(lk["final_url"]["facebook"], r"utm_content=\d\d[a-z]{3}-f2")
         self.assertIsNone(s["frames"][0]["link"])
 
     def test_queue_links_per_frame(self):
@@ -582,18 +582,35 @@ class StoryUtm(unittest.TestCase):
 
     def test_final_url_per_channel_and_frame(self):
         p = store.save({"format": "story", "title": "Flash Sale stories: Sun 27 Dec, five places to dive", "channels": ["instagram", "facebook"],
-                        "media": [{"media_id": m} for m in "abc"],
+                        "media": [{"media_id": m} for m in "abc"], "campaign": "flash-sale-2027", "when": "2026-12-27T18:00:00+00:00",
                         "story_links": [{"frame": 1, "url": "https://masterliveaboards.com/offers/?ref=a#dates"}]})
         self.assertEqual(p["story_links"][0]["url"], "https://masterliveaboards.com/offers/?ref=a#dates")  # stored clean
         t = social._view(p)["story_tracking"]
         self.assertTrue(t["on"])
-        self.assertEqual(t["campaign"], "flash-sale-stories-sun-27-dec")
+        self.assertEqual(t["campaign"], "flash-sale-2027")
         ig = t["links"]["1"]["instagram"]
         self.assertEqual(ig, "https://masterliveaboards.com/offers/?ref=a&utm_source=instagram&utm_medium=story"
-                             "&utm_campaign=flash-sale-stories-sun-27-dec&utm_content=flash-sale-stories-sun-27-dec-f2"
-                             "&utm_source_platform=marketing-studio&utm_creative_format=story-link-sticker#dates")
+                             "&utm_campaign=flash-sale-2027&utm_content=27dec-f2"
+                             "&utm_source_platform=marketing-studio#dates")  # 206 with utm_creative_format: dropped
         self.assertIn("utm_source=facebook", t["links"]["1"]["facebook"])
         self.assertEqual(social.story_final_url(p, "https://x.com/?utm_campaign=own", 0, "instagram").count("utm_campaign"), 1)
+
+    def test_long_links_kept_short(self):  # Instagram's sticker didn't open a 236-character link (22 Dec 2026)
+        base = {"format": "story", "title": "Flash Sale stories: Sun 27 Dec, five places to dive", "channels": ["instagram"],
+                "media": [{"media_id": "a"}], "when": "2026-12-27T18:00:00+00:00"}
+        trip = "https://masterliveaboards.com/schedules-prices/indo-siren-komodo-north-to-south-2027-01-14/"
+        p = store.save({**base, "story_links": [{"frame": 0, "url": trip}]})
+        u = social.story_final_url(p, trip, 0, "instagram")
+        self.assertLessEqual(len(u), social.STORY_URL_MAX)
+        for k in ("utm_source=instagram", "utm_medium=story", "utm_campaign=", "utm_content="):
+            self.assertIn(k, u)
+        self.assertNotIn("utm_creative_format", u)  # the extras go first
+        self.assertEqual([x for x in social.check(p, False)["problems"] if "Story link" in x], [])
+        huge = "https://masterliveaboards.com/" + "x" * 190
+        p = store.save({**base, "id": p["id"], "story_links": [{"frame": 0, "url": huge}]})
+        r = social.check(p, False)
+        self.assertFalse(r["ok"])
+        self.assertTrue(any("doesn't open links over 200" in x for x in r["problems"]), r["problems"])
 
     def test_campaign_default_and_override(self):
         p = store.save({"format": "story", "title": "Palau push", "media": [{"media_id": "a"}]})
@@ -621,7 +638,7 @@ class StoryUtm(unittest.TestCase):
         p = store.save({"format": "story", "title": "Truk", "channels": ["instagram"], "media": [{"media_id": "a"}, {"media_id": "b"}]})
         r = social.story_track({"id": p["id"], "url": "https://masterliveaboards.com/trip/", "frame": 1})
         self.assertEqual(list(r["urls"]), ["instagram"])
-        self.assertIn("utm_content=truk-f2", r["urls"]["instagram"])
+        self.assertIn("utm_content=f2", r["urls"]["instagram"])  # no date yet: just the frame
         social.apply_link({"ids": [p["id"]], "link": {"url": "https://masterliveaboards.com/trip/", "x": 0.5, "y": 0.75}})
         self.assertEqual({x["url"] for x in store.get(p["id"])["story_links"]}, {"https://masterliveaboards.com/trip/"})
 

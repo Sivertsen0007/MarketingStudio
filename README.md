@@ -434,8 +434,8 @@ link go through Business Suite, never through the API.
    reads the feed once and keeps it until you press Refresh in the picker. Moving or removing a frame takes its link with
    it. Every story link is tracked automatically: when it goes out, Studio adds utm_source (instagram or facebook),
    utm_medium=story, utm_campaign (the set's own campaign, else SoMe settings' utm_campaign, else the set's name),
-   utm_content (the set and frame, e.g. flash-sale-stories-sun-27-dec-f3), utm_source_platform=marketing-studio and
-   utm_creative_format=story-link-sticker. The link you type or pick stays clean; a UTM already on it is kept. The
+   utm_content (the set's day and the frame, e.g. 27dec-f3), utm_source_platform=marketing-studio and
+   utm_creative_format=story-link. A tracked link is kept to 200 characters (Instagram's sticker didn't open a 236-character link in a test on 22 Dec 2026; 195 opened): utm_creative_format goes first, then utm_source_platform, then utm_content becomes just the frame; a link still over 200 is a problem to fix. The link you type or pick stays clean; a UTM already on it is kept. The
    Selected post panel shows the tracked link with a Copy button; SoMe settings > Trackable links turns it off. Drag the sticker on the story preview to where it should sit (Centre horizontally puts it exactly in the
    middle; dragging snaps to the centre lines). Its centre must stay off the top 8% (progress bar and account row), the
    bottom 18% (Instagram's bottom bar: the reply bar for followers, Activity / Highlight / More for the account; a tap

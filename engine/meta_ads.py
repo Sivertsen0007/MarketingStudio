@@ -2358,6 +2358,41 @@ def _stand_in_media(kind):
     return _stand_in_mem[key]
 
 
+def _media_key(kind, ref):
+    return (ref or {}).get("hash") if kind == "image" else (ref or {}).get("video_id")
+
+
+def _stand_ins(kind, n, exclude=()):
+    """Up to n DIFFERENT stand-ins of this kind (see _stand_in_media), none of them in exclude. Fewer when the
+    account has fewer: the caller then skips Meta's check for that ad (Meta still checks it at push)."""
+    out, seen = [], set(exclude)
+    if n <= 0:
+        return out
+    if kind == "image":
+        for a in load()["ads"]:
+            o = (a.get("creative") or {}).get("object_story_spec") or {}
+            ld = o.get("link_data") or {}
+            h = ld.get("image_hash")
+            if h and not ld.get("child_attachments") and h not in seen:
+                seen.add(h)
+                out.append({"hash": h})
+                if len(out) == n:
+                    break
+        return out
+    first = _stand_in_media(kind)
+    if first and first["video_id"] not in seen:
+        seen.add(first["video_id"])
+        out.append(first)
+    if len(out) < n:
+        for ref in _stand_in_videos():
+            if ref["video_id"] not in seen and _video_alive(ref["video_id"]):
+                seen.add(ref["video_id"])
+                out.append(ref)
+                if len(out) == n:
+                    break
+    return out
+
+
 def _stand_in_videos():
     for a in load()["ads"]:
         vd = ((a.get("creative") or {}).get("object_story_spec") or {}).get("video_data") or {}
@@ -2448,15 +2483,17 @@ def _placement_step(c, base, where, aref):
     line = (f'new ad "{c["name"]}" (Paused) in {where} with {kind} "{m["name"]}" in feeds and vertical {kind} "{v["name"]}" '
             "in Stories and Reels (one ad, a file per placement)")
     check_creative, used_stand_in, pending = True, None, 0
-    stand_in = None
-    for f, label in ((m, MAIN_LABEL), (v, VERT_LABEL)):
-        slot = _media_slot(f)
+    # Meta refuses an asset_feed_spec that holds the same image twice ("Duplicates of ad asset values are not
+    # allowed"), so the two files need two DIFFERENT stand-ins (and never the same one as an uploaded file).
+    slots = [_media_slot(f) for f in (m, v)]
+    taken = {_media_key(kind, s) for s in slots if s}
+    spare = iter(_stand_ins(kind, len([s for s in slots if not s]), exclude=taken))
+    for label, slot in ((MAIN_LABEL, slots[0]), (VERT_LABEL, slots[1])):
         if slot:
             _set_feed_media(cr, kind, label, slot)
             continue
         pending += 1
-        if stand_in is None:
-            stand_in = _stand_in_media(kind) or False
+        stand_in = next(spare, None)
         if stand_in:
             used_stand_in = kind
             _set_feed_media(cr, kind, label, stand_in)

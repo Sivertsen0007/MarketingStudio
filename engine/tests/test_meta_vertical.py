@@ -139,7 +139,7 @@ class Vertical(unittest.TestCase):
 
     # ---- plan step ----
     def test_link_ad_step_shape(self):
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"hash": "stand"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"hash": f"stand{i}"} for i in range(n)]):
             s = meta.ops_for(self.ad(), {})[0]
         self.assertEqual((s["kind"], s["media_id"], s["media_id_vertical"], s["media_kind"]), ("new_ad", self.main, self.vert, "image"))
         self.assertTrue(s["check_creative"])
@@ -149,8 +149,9 @@ class Vertical(unittest.TestCase):
         f = cr["asset_feed_spec"]
         self.assertEqual(f["ad_formats"], ["SINGLE_IMAGE"])
         self.assertEqual(f["optimization_type"], "PLACEMENT")
-        self.assertEqual(f["images"], [{"adlabels": [{"name": meta.MAIN_LABEL}], "hash": "stand"},
-                                       {"adlabels": [{"name": meta.VERT_LABEL}], "hash": "stand"}])
+        # two DIFFERENT stand-ins: Meta refuses the same image twice in one asset_feed_spec
+        self.assertEqual(f["images"], [{"adlabels": [{"name": meta.MAIN_LABEL}], "hash": "stand0"},
+                                       {"adlabels": [{"name": meta.VERT_LABEL}], "hash": "stand1"}])
         self.assertEqual(f["bodies"], [{"text": "Dive the Red Sea"}])
         self.assertEqual(f["titles"], [{"text": "Book now"}])
         self.assertEqual(f["descriptions"], [{"text": "From GBP 1,000"}])
@@ -179,18 +180,18 @@ class Vertical(unittest.TestCase):
         self.assertIn("both already in the ad account's media library", s["line"])
 
     def test_no_stand_in_skips_the_check(self):
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: None):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): []):
             s = meta.ops_for(self.ad(), {})[0]
         self.assertFalse(s["check_creative"])
 
     def test_video_pair_shape(self):
         v1 = meta.store_media("a.mp4", b"\x00\x00\x00\x18ftypmp42" + os.urandom(64))["media_id"]
         v2 = meta.store_media("b.mp4", b"\x00\x00\x00\x18ftypmp42" + os.urandom(64))["media_id"]
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"video_id": "SV", "image_url": "https://t/s.jpg"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"video_id": f"SV{i}", "image_url": "https://t/s.jpg"} for i in range(n)]):
             s = meta.ops_for(self.ad(media_id=v1, media_id_vertical=v2), {})[0]
         f = s["creative"]["asset_feed_spec"]
         self.assertEqual(f["ad_formats"], ["SINGLE_VIDEO"])
-        self.assertEqual(f["videos"][0], {"adlabels": [{"name": meta.MAIN_LABEL}], "video_id": "SV", "thumbnail_url": "https://t/s.jpg"})
+        self.assertEqual(f["videos"][0], {"adlabels": [{"name": meta.MAIN_LABEL}], "video_id": "SV0", "thumbnail_url": "https://t/s.jpg"})
         self.assertEqual(f["asset_customization_rules"][0]["video_label"], {"name": meta.VERT_LABEL})
         self.assertNotIn("explore_home", f["asset_customization_rules"][1]["customization_spec"]["instagram_positions"])
         self.assertIn("waits for Meta to finish processing each one", s["line"])
@@ -198,7 +199,7 @@ class Vertical(unittest.TestCase):
     def test_lead_ad_step_shape(self):
         c = self.ad(adset_id="s2", link=None, cta=None, lead_form_id="111")
         self.assertEqual(meta.check(c, DATA, {})[0], [])
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"hash": "stand"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"hash": f"stand{i}"} for i in range(n)]):
             s = meta.ops_for(c, {})[0]
         f = s["creative"]["asset_feed_spec"]
         self.assertEqual(f["call_to_action_types"], ["SIGN_UP"])
@@ -221,7 +222,7 @@ class Vertical(unittest.TestCase):
         return rec, posted
 
     def test_executor_uploads_both_and_builds_one_ad(self):
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"hash": "stand"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"hash": f"stand{i}"} for i in range(n)]):
             s = meta.ops_for(self.ad(), {})[0]
         rec, posted = self._push(s)
         self.assertEqual([p for p, _ in posted], ["act_1/adimages", "act_1/adimages", "act_1/adcreatives", "act_1/ads"])
@@ -240,7 +241,7 @@ class Vertical(unittest.TestCase):
     def test_executor_video_pair_waits_for_both(self):
         v1 = meta.store_media("a.mp4", b"\x00\x00\x00\x18ftypmp42" + os.urandom(64))["media_id"]
         v2 = meta.store_media("b.mp4", b"\x00\x00\x00\x18ftypmp42" + os.urandom(64))["media_id"]
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"video_id": "SV", "image_url": "https://t/s.jpg"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"video_id": f"SV{i}", "image_url": "https://t/s.jpg"} for i in range(n)]):
             s = meta.ops_for(self.ad(media_id=v1, media_id_vertical=v2), {})[0]
         ups = []
 
@@ -257,13 +258,21 @@ class Vertical(unittest.TestCase):
     def test_executor_new_lead_form_fills_the_feed(self):
         c = self.ad(adset_id="s2", link=None, cta=None, lead_form_id="d-f1")
         pool = {"f1": {"id": "f1", "change": {"type": lf.TYPE, "name": "New form"}}}
-        with mock.patch.object(meta, "_stand_in_media", lambda kind: {"hash": "stand"}):
+        with mock.patch.object(meta, "_stand_ins", lambda kind, n, exclude=(): [{"hash": f"stand{i}"} for i in range(n)]):
             s = meta.ops_for(c, pool)[0]
         self.assertEqual(s["lead_form_ref"], "f1")
         self.assertEqual(s["creative"]["asset_feed_spec"]["call_to_actions"][0]["value"]["lead_gen_form_id"], "111")  # stand-in
         _, posted = self._push(s, {"f1": "FORM9"})
         f = next(p for path, p in posted if path.endswith("/adcreatives"))["asset_feed_spec"]
         self.assertEqual(f["call_to_actions"], [{"type": "SIGN_UP", "value": {"lead_gen_form_id": "FORM9", "link": lf.PLACEHOLDER_LINK}}])
+
+    def test_distinct_stand_ins_from_the_account(self):
+        # the real helper: two different image hashes, never one already used by an uploaded file
+        ads = [{"creative": {"object_story_spec": {"link_data": {"image_hash": h}}}} for h in ("A", "A", "B", "C")]
+        with mock.patch.object(meta, "load", lambda *a, **k: {**DATA, "ads": ads}):
+            self.assertEqual(meta._stand_ins("image", 2), [{"hash": "A"}, {"hash": "B"}])
+            self.assertEqual(meta._stand_ins("image", 2, exclude={"A"}), [{"hash": "B"}, {"hash": "C"}])
+            self.assertEqual(meta._stand_ins("image", 3, exclude={"A", "B"}), [{"hash": "C"}])
 
     # ---- ads without the field are unchanged ----
     def test_single_file_ad_unchanged(self):

@@ -296,3 +296,15 @@ def set_form(oss, fid, cta=None):
     data["call_to_action"] = {"type": cta or (old.get("type") if old.get("type") in LEAD_CTAS else DEFAULT_CTA),
                               "value": {"lead_gen_form_id": str(fid), "link": PLACEHOLDER_LINK}}
     return oss
+
+
+def set_feed_form(feed, fid, cta=None):
+    """Point an asset_feed_spec (a new ad with a main and a vertical file, placement asset customisation) at a lead form:
+    the form goes in call_to_actions (type + value.lead_gen_form_id), the button in call_to_action_types, and the link
+    is Meta's lead ad placeholder, as in set_form."""
+    old = (feed.get("call_to_action_types") or [None])[0]
+    t = cta or (old if old in LEAD_CTAS else DEFAULT_CTA)
+    feed["call_to_action_types"] = [t]
+    feed["call_to_actions"] = [{"type": t, "value": {"lead_gen_form_id": str(fid), "link": PLACEHOLDER_LINK}}]
+    feed["link_urls"] = [{**((feed.get("link_urls") or [{}])[0]), "website_url": PLACEHOLDER_LINK}]
+    return feed

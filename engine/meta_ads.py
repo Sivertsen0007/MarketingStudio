@@ -885,6 +885,9 @@ def summarise(c, d=None, items=None):
         if c.get("media_id"):
             m = _media_index().get(c["media_id"]) or {}
             src.append(f'uploaded {m.get("kind", "file")} "{m.get("name", c["media_id"][:8])}"')
+        if c.get("media_id_vertical"):
+            v = _media_index().get(c["media_id_vertical"]) or {}
+            src.append(f'vertical {v.get("kind", "file")} "{v.get("name", str(c["media_id_vertical"])[:8])}" for Stories and Reels')
         if c.get("from_ad"):
             src.append(f'copy of "{_name(d, "ad", c["from_ad"])}"')
         if c.get("lead_form_id"):
@@ -1427,6 +1430,7 @@ def check(c, d=None, items=None):
                 problems.append("a new ad needs from_ad (copy an ad's image/video), media_id (an uploaded file) or cards (a carousel)")
             problems += _new_ad_goal_problems(c, aset)
             problems += meta_leadforms.form_problems(c, sys.modules[__name__], items)
+            problems += _vertical_problems(c)
             src = None
             if c.get("from_ad"):
                 src = _find(d, "ad", c["from_ad"])
@@ -1435,8 +1439,11 @@ def check(c, d=None, items=None):
                     problems.append(f"can't copy that ad: {ct['why_not']}")
             if c.get("media_id") or c.get("cards"):  # size / aspect / length per placement of the ad set (M23)
                 tg_ = _adset_targeting(c.get("adset_id"), d, items)
-                if c.get("media_id") and c["media_id"] in _media_index():
-                    warnings += media_warnings(c["media_id"], tg_)
+                vert = c.get("media_id_vertical") in _media_index() and not _vertical_problems(c)
+                if c.get("media_id") and c["media_id"] in _media_index():  # with a vertical file it is not in Stories / Reels
+                    warnings += media_warnings(c["media_id"], tg_, skip=("story", "reels") if vert else ())
+                if vert:
+                    warnings += _vertical_warnings(c, tg_)
                 for i, x in enumerate(c.get("cards") or []):
                     if isinstance(x, dict) and x.get("media_id") in _media_index():
                         warnings += media_warnings(x["media_id"], tg_, f"card {i + 1}")
@@ -1804,6 +1811,10 @@ def _overlay(kind, out, campaign_id, adset_id):
                            "_new": mark, **{k: c[k] for k in ("primary_text", "headline", "description", "link", "cta") if c.get(k) is not None}}
                     if m:
                         row.update({"format": m["kind"].title(), "media_id": c["media_id"], "image": "", "thumbnail": ""})
+                    v = _media_index().get(c.get("media_id_vertical") or "") or {}
+                    if v:  # the 9:16 file for Stories and Reels
+                        row.update({"media_id_vertical": c["media_id_vertical"], "media_vertical_name": v.get("name", ""),
+                                    "media_name": m.get("name", "")})
                     if c.get("cards"):
                         row.update({"format": "Carousel", "media_id": c["cards"][0].get("media_id"), "image": "", "thumbnail": "",
                                     "cards": [{"index": i, **{k: x.get(k, "") for k in ("name", "description", "link", "media_id")}}
@@ -2182,6 +2193,102 @@ def _media_creative(c, src_cr, kind, name):
     return _pin_showcase(p)
 
 
+# ---------- placement asset customisation: a main file (4:5) for feeds, a vertical file (9:16) for Stories and Reels ----------
+# meta_new_ad with media_id + media_id_vertical -> ONE ad whose creative carries both files in an asset_feed_spec, with
+# asset_customization_rules choosing the file per placement (Meta's placement asset customisation, as Ads Manager's
+# "Customise by placement"). Rules, in priority order: the vertical file in Stories and Reels; the main file in the
+# feed-type placements; a catch-all rule (empty customization_spec) with the main file everywhere else (Audience Network,
+# Messenger, anything Meta adds later). The ad set keeps its (Advantage+) placements. Without media_id_vertical none
+# of this runs.
+VERT_LABEL, MAIN_LABEL = "studio_vertical", "studio_main"
+VERTICAL_SPEC = {"publisher_platforms": ["facebook", "instagram"], "facebook_positions": ["story", "facebook_reels"],
+                 "instagram_positions": ["story", "reels", "profile_reels"]}
+MAIN_POSITIONS = {"facebook": ["feed", "marketplace", "video_feeds", "search"],
+                  "instagram": ["stream", "explore", "profile_feed", "ig_search"]}
+MAIN_IMAGE_EXTRA = {"facebook": ["right_hand_column"], "instagram": ["explore_home"]}  # placements that take images only
+VERTICAL_RATIO = (0.54, 0.59)  # 9:16 is 0.5625
+
+
+def _main_spec(kind):
+    extra = MAIN_IMAGE_EXTRA if kind == "image" else {"facebook": [], "instagram": []}
+    return {"publisher_platforms": ["facebook", "instagram"],
+            "facebook_positions": MAIN_POSITIONS["facebook"] + extra["facebook"],
+            "instagram_positions": MAIN_POSITIONS["instagram"] + extra["instagram"]}
+
+
+def _placement_creative(c, kind, name):
+    """Creative params for a new ad with a main and a vertical file (media filled in by _set_feed_media). A lead ad
+    (lead_form_id) gets its form in the feed's call_to_actions (meta_leadforms.set_feed_form, via _with_form)."""
+    lab = "image_label" if kind == "image" else "video_label"
+    cta = c.get("cta") or (meta_leadforms.DEFAULT_CTA if c.get("lead_form_id") else "LEARN_MORE")
+    feed = {"ad_formats": ["SINGLE_IMAGE" if kind == "image" else "SINGLE_VIDEO"], "optimization_type": "PLACEMENT",
+            ("images" if kind == "image" else "videos"): [{"adlabels": [{"name": MAIN_LABEL}]}, {"adlabels": [{"name": VERT_LABEL}]}],
+            "bodies": [{"text": c.get("primary_text") or ""}], "titles": [{"text": c.get("headline") or ""}],
+            "link_urls": [{"website_url": c.get("link") or meta_leadforms.PLACEHOLDER_LINK}], "call_to_action_types": [cta],
+            "asset_customization_rules": [
+                {"customization_spec": json.loads(json.dumps(VERTICAL_SPEC)), lab: {"name": VERT_LABEL}, "priority": 1},
+                {"customization_spec": _main_spec(kind), lab: {"name": MAIN_LABEL}, "priority": 2},
+                {"customization_spec": {}, lab: {"name": MAIN_LABEL}, "priority": 3}]}
+    if c.get("description"):
+        feed["descriptions"] = [{"text": c["description"]}]
+    return _pin_showcase({"name": name[:100], "object_story_spec": _identity(), "asset_feed_spec": feed})
+
+
+def _set_feed_media(p, kind, label, ref):
+    """Put an uploaded file (or a stand-in) into the asset_feed_spec entry with that adlabel. Returns p."""
+    for e in p["asset_feed_spec"]["images" if kind == "image" else "videos"]:
+        if any(x.get("name") == label for x in e.get("adlabels") or []):
+            for k in ("hash", "video_id", "thumbnail_hash", "thumbnail_url"):
+                e.pop(k, None)
+            if kind == "image":
+                e["hash"] = ref["hash"]
+            else:
+                e["video_id"] = ref["video_id"]
+                if ref.get("image_hash"):
+                    e["thumbnail_hash"] = ref["image_hash"]
+                elif ref.get("image_url"):
+                    e["thumbnail_url"] = ref["image_url"]
+            return p
+    raise ValueError(f"the creative has no {kind} labelled {label}")
+
+
+def _vertical_problems(c):
+    """media_id_vertical on a new ad: only with media_id (no copy, no carousel), in the media index, the same kind."""
+    if not c.get("media_id_vertical"):
+        return []
+    if c.get("from_ad") or c.get("cards"):
+        return ["media_id_vertical (a 9:16 file for Stories and Reels) works only with media_id: leave out from_ad and cards"]
+    if not c.get("media_id"):
+        return ["media_id_vertical needs media_id too (the main 4:5 file for feeds)"]
+    idx = _media_index()
+    v, m = idx.get(c["media_id_vertical"]), idx.get(c["media_id"])
+    if not v:
+        return ["media_id_vertical not found: upload the file again"]
+    if m and m.get("kind") != v.get("kind"):
+        return [f"media_id_vertical must be the same kind as media_id (both images or both videos), "
+                f"not {m.get('kind')} + {v.get('kind')}"]
+    return []
+
+
+def _vertical_warnings(c, tg):
+    """Size / aspect / length of the vertical file in Stories and Reels, and whether the ad set shows there at all."""
+    vid = c["media_id_vertical"]
+    out = media_warnings(vid, tg, "vertical file", skip=("feed",))
+    try:
+        f, kind = media_facts(vid), media_info(vid)["kind"]
+    except Exception:  # noqa: BLE001 - warnings only
+        return out
+    w, h = f.get("width"), f.get("height")
+    if w and h and not VERTICAL_RATIO[0] <= w / h <= VERTICAL_RATIO[1] and not any("full screen is 9:16" in x for x in out):
+        out.append(f"vertical file: the {kind} is {w}x{h}, not 9:16 (e.g. 1080x1920), so Stories and Reels crop it "
+                   "or show it with space around it")
+    groups = _groups(tg)
+    if groups is not None and not groups & {"story", "reels"}:
+        out.append("the ad set does not show in Stories or Reels, so the vertical file is never shown: "
+                   "use Advantage+ placements (or turn on Stories and Reels) on the ad set")
+    return out
+
+
 CAROUSEL_CARDS = (2, 10)
 
 
@@ -2320,6 +2427,55 @@ def _wider(old_tg, new_tg):
     return False
 
 
+def _media_slot(m):
+    """The upload of a stored file to this ad account, fit to fill a creative now (a video needs its thumbnail), else None."""
+    have = (m.get("uploads") or {}).get(act())
+    slot = have if have and (m["kind"] == "image" or have.get("image_url") or have.get("image_hash")) else None
+    if slot and m["kind"] == "video" and slot.get("video_id") and not slot.get("image_hash"):
+        try:  # the saved thumbnail URL may have expired: Meta's check gets a fresh one (push reads it again too)
+            slot = {**slot, "image_url": _thumb_url(slot["video_id"])}
+        except Exception:  # noqa: BLE001 - only for the check: the saved URL is tried as before
+            pass
+    return slot
+
+
+def _placement_step(c, base, where, aref):
+    """The push step of a new ad with a main (feeds) and a vertical (Stories and Reels) file. Both are uploaded at push
+    (or reused when already in the ad account's library); Meta's check uses a stand-in for a file not uploaded yet."""
+    m, v = media_info(c["media_id"]), media_info(c["media_id_vertical"])
+    kind = m["kind"]
+    cr = _placement_creative(c, kind, c["name"] + " (Studio)")
+    line = (f'new ad "{c["name"]}" (Paused) in {where} with {kind} "{m["name"]}" in feeds and vertical {kind} "{v["name"]}" '
+            "in Stories and Reels (one ad, a file per placement)")
+    check_creative, used_stand_in, pending = True, None, 0
+    stand_in = None
+    for f, label in ((m, MAIN_LABEL), (v, VERT_LABEL)):
+        slot = _media_slot(f)
+        if slot:
+            _set_feed_media(cr, kind, label, slot)
+            continue
+        pending += 1
+        if stand_in is None:
+            stand_in = _stand_in_media(kind) or False
+        if stand_in:
+            used_stand_in = kind
+            _set_feed_media(cr, kind, label, stand_in)
+        else:
+            check_creative = False
+    if not pending:
+        line += " (both already in the ad account's media library)"
+    elif check_creative:
+        line += (f"; {'both files are' if pending == 2 else 'a file is'} uploaded to the ad account's media library at push "
+                 f"(an upload can't be test-run, so Meta checked the ad with a stand-in {kind} from the account)")
+    else:
+        line += f"; the {kind}s are uploaded at push and Meta checks the creative then"
+    if kind == "video" and pending:
+        line += ". Video: Studio waits for Meta to finish processing each one (up to 10 minutes each)"
+    return {**base, "line": line, "creative": cr, "media_id": c["media_id"], "media_kind": kind,
+            "media_id_vertical": c["media_id_vertical"], "check_creative": check_creative, "stand_in": used_stand_in,
+            "source_creative": None if aref else _any_creative(c["adset_id"])}
+
+
 def _with_form(step, c, items):
     """[leadforms] A new ad that opens a lead form: the creative's button points at the form. A form that is new in this
     draft does not exist yet, so Meta checks the creative with a form already on the Page as a stand-in and the push
@@ -2329,6 +2485,8 @@ def _with_form(step, c, items):
         return step
     me = sys.modules[__name__]
     cr = step["creative"]
+    if step.get("media_id_vertical"):  # a main + vertical pair: the form goes in the feed's call_to_actions
+        return _with_feed_form(step, c, items, fid, me)
     if cr.get("asset_feed_spec"):
         raise ValueError("this ad has several texts (a feed spec): Studio can't add a lead form to it yet; use an uploaded file")
     if "object_story_spec" not in cr:
@@ -2347,6 +2505,26 @@ def _with_form(step, c, items):
             step["line"] += "; opens the new lead form (Meta checks the ad at push, once the form exists)"
     else:
         meta_leadforms.set_form(cr["object_story_spec"], fid, cta)
+        step["line"] += "; opens " + meta_leadforms.form_name(me, fid, items if items is not None else _items())
+    return step
+
+
+def _with_feed_form(step, c, items, fid, me):
+    feed = step["creative"]["asset_feed_spec"]
+    cta = c.get("cta") or meta_leadforms.DEFAULT_CTA
+    fref = _ref(fid)
+    if fref:
+        stand = meta_leadforms.stand_in(me)
+        meta_leadforms.set_feed_form(feed, stand or "0", cta)
+        step["lead_form_ref"] = fref
+        if stand and step.get("check_creative", True):
+            step["stand_in"] = step.get("stand_in") or "lead form"
+            step["line"] += "; opens the new lead form (Meta checked the ad with a form already on the Page as a stand-in)"
+        else:
+            step["check_creative"] = False
+            step["line"] += "; opens the new lead form (Meta checks the ad at push, once the form exists)"
+    else:
+        meta_leadforms.set_feed_form(feed, fid, cta)
         step["line"] += "; opens " + meta_leadforms.form_name(me, fid, items if items is not None else _items())
     return step
 
@@ -2491,6 +2669,11 @@ def ops_for(c, items=None):
         if not c.get("media_id"):
             return [_with_form({**base, "line": f'new ad "{c["name"]}" (Paused) in {where}, copy of ad {c["from_ad"]}',
                                 "creative": _creative_params(src_cr, c, c["name"] + " (Studio)"), "source_creative": src_cr["id"]}, c, items)]
+        if c.get("media_id_vertical"):  # a main + a vertical file: placement asset customisation (only on this path)
+            bad = _vertical_problems(c)
+            if bad:
+                raise ValueError("; ".join(bad))
+            return [_with_form(_placement_step(c, base, where, aref), c, items)]
         m = media_info(c["media_id"])
         have = (m.get("uploads") or {}).get(act())
         cr = _media_creative(c, src_cr, m["kind"], c["name"] + " (Studio)")
@@ -3034,7 +3217,14 @@ def _do(s, ctx=None):
     if s["kind"] == "new_ad":
         creative = json.loads(json.dumps(s["creative"]))
         rec = {}
-        if s.get("media_id"):
+        if s.get("media_id_vertical"):  # a main + a vertical file: both into the asset_feed_spec (video wait for each)
+            for mid, label, key in ((s["media_id"], MAIN_LABEL, "uploaded"), (s["media_id_vertical"], VERT_LABEL, "uploaded_vertical")):
+                fresh = act() not in (media_info(mid).get("uploads") or {})
+                ref = upload_media(mid, _step_report(ctx, s))
+                ctx["__uploaded"] = ctx.get("__uploaded") or fresh
+                _set_feed_media(creative, s["media_kind"], label, ref)
+                rec[key] = {"media_id": mid, **ref}
+        elif s.get("media_id"):
             fresh = act() not in (media_info(s["media_id"]).get("uploads") or {})
             ref = upload_media(s["media_id"], _step_report(ctx, s))
             ctx["__uploaded"] = ctx.get("__uploaded") or fresh
@@ -3051,7 +3241,10 @@ def _do(s, ctx=None):
                 ch.pop("picture", None)
                 ups.append({"media_id": mid, **ref})
             rec["uploaded_cards"] = ups
-        if s.get("lead_form_ref"):  # [leadforms] the form made earlier in this push
+        if s.get("lead_form_ref") and s.get("media_id_vertical"):  # [leadforms] the form made earlier in this push
+            feed = creative["asset_feed_spec"]
+            meta_leadforms.set_feed_form(feed, ctx[s["lead_form_ref"]], (feed.get("call_to_action_types") or [None])[0])
+        elif s.get("lead_form_ref"):  # [leadforms] the form made earlier in this push
             oss = creative["object_story_spec"]
             cta = ((oss.get("link_data") or oss.get("video_data") or {}).get("call_to_action") or {}).get("type")
             meta_leadforms.set_form(oss, ctx[s["lead_form_ref"]], cta)
@@ -3792,6 +3985,11 @@ CHANGE_REFERENCE = """Meta (account "meta") draft changes. ids are Meta ids from
    "media_id":"<from an upload, instead of or as well as from_ad>","primary_text":"..","headline":"..","description":"..",
    "link":"..","cta":".."}   (always created Paused. With media_id and no from_ad, link, primary_text and headline are needed.
      The file is uploaded to the ad account's media library only at Push live; undo deletes the ad, the library file stays)
+  {"type":"meta_new_ad","adset_id":"..","name":"..","media_id":"<4:5 upload>","media_id_vertical":"<9:16 upload>",
+   "primary_text":"..","headline":"..","link":"..","cta":".."}   (optional media_id_vertical: a second upload of the same
+     kind (image + image or video + video), ideally 9:16 (1080x1920). One ad: Meta shows media_id in feeds and the other
+     placements, media_id_vertical in Facebook / Instagram Stories and Reels (placement asset customisation). Keep the ad
+     set on Advantage+ placements. Works with lead_form_id too; not with from_ad or cards. Both files upload at Push live)
   {"type":"meta_new_ad","adset_id":"<id> or d-s1","name":"..","primary_text":"..","link":"<see more link>","cta":"..",
    "cards":[{"media_id":"<uploaded image>","name":"<card headline>","description":"..","link":"..","cta":"(optional)"}, ..]}
      (a new carousel: 2-10 cards, each an uploaded image; no from_ad / media_id. Cards keep their order and Meta adds
@@ -4108,9 +4306,10 @@ def _adset_targeting(sid, d, items):
         return {}
 
 
-def media_warnings(media_id, targeting=None, label=""):
+def media_warnings(media_id, targeting=None, label="", skip=()):
     """Warnings for an uploaded file per placement (resolution, aspect, length). Never blocks: Meta decides.
-    targeting: the ad set's (placements); None or no placement lists = Advantage+ placements (every group)."""
+    targeting: the ad set's (placements); None or no placement lists = Advantage+ placements (every group).
+    skip: placement groups ("feed", "story", "reels") this file is not shown in (a main + vertical pair)."""
     try:
         m = media_info(media_id)
         f = media_facts(media_id)
@@ -4119,7 +4318,7 @@ def media_warnings(media_id, targeting=None, label=""):
     w, h = f.get("width"), f.get("height")
     groups = _groups(targeting)
     auto = groups is None
-    groups = {"feed", "story", "reels"} if auto else groups
+    groups = ({"feed", "story", "reels"} if auto else groups) - set(skip)
     pre = f"{label}: " if label else ""
     out = []
     kind = m["kind"]
@@ -4594,7 +4793,15 @@ def draft_preview(ad_id=None, placement="facebook", overrides=None, draft_id=Non
                     "note": "The card images are only uploaded to Meta at push, so Meta can't render this carousel yet. "
                             "Showing the text with the first card's image from this Mac.",
                     **{k: c.get(k) for k in ("primary_text", "headline", "description", "link", "cta")}}
-    if t == "meta_new_ad" and c.get("media_id"):
+    if t == "meta_new_ad" and c.get("media_id") and c.get("media_id_vertical"):  # a main + a vertical file
+        mid = c["media_id_vertical"] if placement in ("stories", "reels") else c["media_id"]
+        if any(act() not in (media_info(x).get("uploads") or {}) for x in (c["media_id"], c["media_id_vertical"])):
+            m = media_info(mid)
+            return {**out, "media_id": mid, "media_kind": m["kind"], "media_id_vertical": c["media_id_vertical"],
+                    "note": f"The {m['kind']}s are only uploaded to Meta at push, so Meta can't render this ad yet. "
+                            f"Showing the text with the {'vertical' if mid != c['media_id'] else 'main'} file from this Mac.",
+                    **{k: c.get(k) for k in ("primary_text", "headline", "description", "link", "cta")}}
+    elif t == "meta_new_ad" and c.get("media_id"):
         m = media_info(c["media_id"])
         if act() not in (m.get("uploads") or {}):
             return {**out, "media_id": c["media_id"], "media_kind": m["kind"],

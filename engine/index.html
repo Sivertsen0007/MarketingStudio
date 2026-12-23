@@ -445,6 +445,8 @@ td.st-edit:hover .pill{box-shadow:0 0 0 1px currentColor}
 /* ---- thumbnails + hover preview ---- */
 img.thumb{width:40px;height:40px;object-fit:cover;border-radius:var(--r-sm);display:block;background:var(--sunken);cursor:zoom-in}
 td.thumbc{padding:2px 6px;width:52px}
+.thumbpair{display:flex;gap:3px;align-items:center}
+img.thumb.v{width:23px}
 .hoverprev{position:fixed;z-index:60;pointer-events:none;background:var(--panel);border-radius:var(--r-lg);padding:6px;box-shadow:var(--sh-pop);display:none}
 .hoverprev img{width:400px;max-height:420px;object-fit:contain;display:block;border-radius:var(--r-sm)}
 
@@ -1014,9 +1016,12 @@ function renderGrid(){
     h += `<tr data-i="${i}" class="${r._new ? "new" : ""} ${removed ? "removed" : ""} ${S.focus && String(r.id) === S.focus ? "focus" : ""} ${picked ? "picked" : ""}">`;
     if (v.bulk) h += `<td class="cb ${cbC}">${selectable(r) ? `<input type="checkbox" data-sel="${i}" ${picked ? "checked" : ""}>` : ""}</td>`;
     for (const c of cols){
-      if (c.thumb){ const mu = r.media_id && mediaUrl(r.media_id);
-        h += `<td class="thumbc ${SK[c.key]}">${mu ? (r.format === "Video" ? `<span class="chip draft" title="Uploaded video, stored on this Mac until you push">Video</span>` : `<img class="thumb" src="${esc(mu)}" data-big="${esc(mu)}" alt="" loading="lazy">`)
-          : r.thumbnail ? `<img class="thumb" src="${esc(r.thumbnail)}" data-big="${esc(r.image || r.thumbnail)}" alt="" loading="lazy">` : ""}</td>`; continue }
+      if (c.thumb){ const mu = r.media_id && mediaUrl(r.media_id), vu = r.media_id_vertical && mediaUrl(r.media_id_vertical);
+        const vt = !vu ? "" : r.format === "Video" ? `<span class="chip draft" title="${esc("Vertical video for Stories and Reels: " + (r.media_vertical_name || ""))}">9:16</span>`
+          : `<img class="thumb v" src="${esc(vu)}" data-big="${esc(vu)}" alt="" title="${esc("Vertical image for Stories and Reels: " + (r.media_vertical_name || ""))}" loading="lazy">`;
+        const mt = mu ? (r.format === "Video" ? `<span class="chip draft" title="Uploaded video, stored on this Mac until you push">Video</span>` : `<img class="thumb" src="${esc(mu)}" data-big="${esc(mu)}" alt="" loading="lazy">`)
+          : r.thumbnail ? `<img class="thumb" src="${esc(r.thumbnail)}" data-big="${esc(r.image || r.thumbnail)}" alt="" loading="lazy">` : "";
+        h += `<td class="thumbc ${SK[c.key]}">${vt ? `<div class="thumbpair">${mt}${vt}</div>` : mt}</td>`; continue }
       const d = r._draft && r._draft[c.key];
       const val = cellVal(r, c);
       const mon = isMoney(c) ? moneyCell(c, val) : null;

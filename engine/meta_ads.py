@@ -2148,12 +2148,19 @@ def _identity(src_cr=None, need_ig=False):
         o = src_cr["object_story_spec"]
         return {k: o[k] for k in ("page_id", "instagram_user_id") if o.get(k)}
     pairs = collections.Counter()
+    igs = collections.defaultdict(collections.Counter)  # page -> the Instagram accounts its ads use
     for a in load()["ads"]:
         o = (a.get("creative") or {}).get("object_story_spec") or {}
+        if o.get("page_id") and o.get("instagram_user_id"):
+            igs[o["page_id"]][o["instagram_user_id"]] += 1
         if o.get("page_id") and (o.get("instagram_user_id") or not need_ig):
             pairs[(o["page_id"], o.get("instagram_user_id"))] += 1
     if pairs:
         page, ig = pairs.most_common(1)[0][0]
+        # a new ad runs on Instagram placements too, and Meta refuses it at create without an Instagram account
+        # ("Instagram account is missing"), even when most older ads in the account carry none: use the one the
+        # page's other ads use
+        ig = ig or (igs[page].most_common(1)[0][0] if igs[page] else None)
         return {"page_id": page, **({"instagram_user_id": ig} if ig else {})}
     return {"page_id": _page_for_account()}
 

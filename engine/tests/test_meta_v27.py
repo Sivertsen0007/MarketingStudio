@@ -108,7 +108,9 @@ class V27(unittest.TestCase):
               [{"creative": {"object_story_spec": {"page_id": "p1", "instagram_user_id": "ig1"}}}] * 3 + \
               [{"creative": {"object_story_spec": {"page_id": "p2", "instagram_user_id": "ig2"}}}]
         with mock.patch.object(meta, "load", lambda *a, **k: {**DATA, "ads": ads}):
-            self.assertEqual(meta._identity(), {"page_id": "p1"})  # other new creatives: unchanged
+            # other new creatives get the page's Instagram account too (Meta refuses a new ad on Instagram placements
+            # without one: "Instagram account is missing")
+            self.assertEqual(meta._identity(), {"page_id": "p1", "instagram_user_id": "ig1"})
             self.assertEqual(meta._identity(need_ig=True), {"page_id": "p1", "instagram_user_id": "ig1"})
             s = meta.ops_for(meta._normalise({"type": "meta_boost_post", "adset_id": "s1", "name": "B", "channel": "instagram",
                                               "post_id": "123"}), {})[0]

@@ -299,6 +299,22 @@ class Rules(unittest.TestCase):
         for c in ({"type": "meta_end", "level": "adset", "id": "s1", "end_date": D(1)}, {**new, "end_date": D(1)}):
             self.assertEqual(self.problems(c), "")
 
+    def test_m21_exact_start_end_moment(self):
+        """start_at / end_at: an exact moment with its offset reaches Meta as start_time / end_time."""
+        new = {"type": "meta_new_adset", "campaign_id": "c1", "name": "N", "daily_budget": 10, "countries": ["GB"]}
+        y = TODAY.year + 1
+        ok = {**new, "start_at": f"{y}-01-01T12:00+07:00", "end_at": f"{y}-01-17T12:00+07:00"}
+        self.assertEqual(self.problems(ok), "")
+        s = self.step(ok)
+        self.assertEqual((s["params"]["start_time"], s["params"]["end_time"]),
+                         (f"{y}-01-01T12:00:00+0700", f"{y}-01-17T12:00:00+0700"))
+        self.assertIn(f"runs {y}-01-01T12:00+07:00 to {y}-01-17T12:00+07:00", s["line"])
+        self.assertIn("can't be in the past", self.problems({**new, "start_at": "2020-01-01T00:00+07:00"}))
+        self.assertIn("needs its UTC offset", self.problems({**new, "start_at": f"{y}-01-01T12:00"}))
+        self.assertIn("must be after the start", self.problems({**new, "start_at": f"{y}-01-02T00:00+07:00",
+                                                                 "end_at": f"{y}-01-01T00:00+07:00"}))
+        self.assertIn("not both", self.problems({**new, "start_date": D(5), "start_at": f"{y}-01-01T12:00+07:00"}))
+
     # ---- M13: currency factor and the account's minimum ----
     def test_m13_currency(self):
         self.assertEqual(meta._cur_factor(self.d), 100)

@@ -1078,6 +1078,29 @@ def _future_date(v, what, problems, after=None, end=False):
     return x
 
 
+def _future_moment(v, what, problems, after=None):
+    """An exact start/end moment (start_at / end_at): ISO 8601 with a UTC offset, e.g. 2027-01-01T12:00+07:00.
+    It must be in the future, and an end after its start. Returns the aware datetime, or None."""
+    try:
+        x = dt.datetime.fromisoformat(str(v))
+    except ValueError:
+        problems.append(f"{what} must be YYYY-MM-DDTHH:MM+HH:MM (a time with its UTC offset)")
+        return None
+    if x.tzinfo is None:
+        problems.append(f"{what} needs its UTC offset, e.g. +07:00")
+        return None
+    if x <= dt.datetime.now(dt.timezone.utc):
+        problems.append(f"{what} can't be in the past")
+    if after and x <= after:
+        problems.append(f"{what} must be after the start")
+    return x
+
+
+def _meta_moment(v):
+    """start_at / end_at as Meta takes it: 2027-01-01T12:00:00+0700."""
+    return dt.datetime.fromisoformat(str(v)).strftime("%Y-%m-%dT%H:%M:%S%z")
+
+
 def _url_problem(url, what="link"):
     """A link Meta can open: http(s), a host, no spaces. '' when fine. ({{tags}} are allowed in the path / query.)"""
     u = str(url if url is not None else "").strip()
@@ -1419,6 +1442,12 @@ def check(c, d=None, items=None):
             start = _future_date(c["start_date"], "start date", problems) if c.get("start_date") else None
             if c.get("end_date"):
                 _future_date(c["end_date"], "end date", problems, after=start, end=True)
+            for day, at in (("start_date", "start_at"), ("end_date", "end_at")):
+                if c.get(day) and c.get(at):
+                    problems.append(f"give {day} or {at}, not both")
+            begin = _future_moment(c["start_at"], "start_at", problems) if c.get("start_at") else None
+            if c.get("end_at"):
+                _future_moment(c["end_at"], "end_at", problems, after=begin)
             problems += _placement_problems(c.get("placements"))
             warnings += _placement_warnings(c.get("placements"))
         elif t == "meta_new_ad":
@@ -2651,13 +2680,18 @@ def ops_for(c, items=None):
             p["start_time"] = f"{c['start_date']}T00:00:00+0000"
         if c.get("end_date"):
             p["end_time"] = f"{c['end_date']}T23:59:00+0000"
+        if c.get("start_at"):  # an exact moment with its offset (e.g. a sale that opens at noon Bangkok time)
+            p["start_time"] = _meta_moment(c["start_at"])
+        if c.get("end_at"):
+            p["end_time"] = _meta_moment(c["end_at"])
         spend = ""
         if not camp["cbo"]:
             p.update(daily_budget=_minor(c["daily_budget"], d), bid_strategy="LOWEST_COST_WITHOUT_CAP")
             spend = f"new ad set budget {_amount(c['daily_budget'], d)}/day (Paused until you switch it on)"
         line = (f'new ad set "{c["name"]}" in campaign "{camp["name"]}" ({_st(goal)}, '
                 f'{"campaign budget" if camp["cbo"] else "daily " + _amount(c["daily_budget"], d)}, '
-                f'{", ".join(c["countries"])}, age {_age_text(tg)}, {_pl_text(c.get("placements"))}), created Paused')
+                f'{", ".join(c["countries"])}, age {_age_text(tg)}, {_pl_text(c.get("placements"))}'
+                f'{", runs " + (c.get("start_at") or c.get("start_date") or "now") + " to " + (c.get("end_at") or c.get("end_date") or "no end") if any(c.get(k) for k in ("start_at", "end_at", "start_date", "end_date")) else ""}), created Paused')
         step = {"kind": "create", "phase": "new_adset", "edge": "adsets", "params": p, "refs": {"campaign_id": cref} if cref else {},
                 "line": line, "spend": spend}
         if cref:  # Meta can only check an ad set against a campaign that exists: borrow a similar one for the check
@@ -4024,7 +4058,8 @@ CHANGE_REFERENCE = """Meta (account "meta") draft changes. ids are Meta ids from
      Instagram too)
      (daily_budget only when the campaign has no campaign budget. Defaults per objective: traffic LANDING_PAGE_VIEWS,
       awareness REACH, engagement POST_ENGAGEMENT, leads OFFSITE_CONVERSIONS (pixel, LEAD), sales OFFSITE_CONVERSIONS
-      (pixel, PURCHASE); billing IMPRESSIONS. Always created Paused)
+      (pixel, PURCHASE); billing IMPRESSIONS. Always created Paused. An exact moment instead of a date:
+      "start_at":"2027-01-01T12:00+07:00","end_at":"2027-01-17T12:00+07:00" (with its UTC offset; not both forms))
   {"type":"meta_new_ad","adset_id":"<id> or d-s1","name":"..","from_ad":"<ad id to copy image/video and texts from>",
    "media_id":"<from an upload, instead of or as well as from_ad>","primary_text":"..","headline":"..","description":"..",
    "link":"..","cta":".."}   (always created Paused. With media_id and no from_ad, link, primary_text and headline are needed.

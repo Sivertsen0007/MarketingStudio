@@ -2390,7 +2390,7 @@ def _stand_in_media(kind):
         return None
     key = (act(), kind)
     if key not in _stand_in_mem:
-        _stand_in_mem[key] = next((ref for ref in _stand_in_videos() if _video_alive(ref["video_id"])), None)
+        _stand_in_mem[key] = next((ref for ref in _stand_in_videos() if _video_alive_mem(ref["video_id"])), None)
     return _stand_in_mem[key]
 
 
@@ -2420,19 +2420,38 @@ def _stand_ins(kind, n, exclude=()):
         seen.add(first["video_id"])
         out.append(first)
     if len(out) < n:
+        tried = 0
         for ref in _stand_in_videos():
-            if ref["video_id"] not in seen and _video_alive(ref["video_id"]):
-                seen.add(ref["video_id"])
+            if ref["video_id"] in seen:
+                continue
+            seen.add(ref["video_id"])
+            if _video_alive_mem(ref["video_id"]):
                 out.append(ref)
                 if len(out) == n:
                     break
+            tried += 1
+            if tried >= STAND_IN_TRIES:  # never walk the whole account: Meta's check is then skipped for this ad
+                break
     return out
 
 
+STAND_IN_TRIES = 8   # candidate videos looked up per ad at most (the answers are remembered, see _video_alive_mem)
+_alive_mem = {}      # (ad account, video id) -> alive, for this process: one GET per video, not one per ad per plan
+
+
+def _video_alive_mem(video_id):
+    key = (act(), str(video_id))
+    if key not in _alive_mem:
+        _alive_mem[key] = _video_alive(video_id)  # a rate limit raises and is not remembered
+    return _alive_mem[key]
+
+
 def _stand_in_videos():
+    seen = set()  # many ads share one video: each video once
     for a in load()["ads"]:
         vd = ((a.get("creative") or {}).get("object_story_spec") or {}).get("video_data") or {}
-        if vd.get("video_id") and (vd.get("image_hash") or vd.get("image_url")):
+        if vd.get("video_id") and (vd.get("image_hash") or vd.get("image_url")) and vd["video_id"] not in seen:
+            seen.add(vd["video_id"])
             yield {"video_id": vd["video_id"], "image_hash": vd.get("image_hash"), "image_url": vd.get("image_url")}
 
 

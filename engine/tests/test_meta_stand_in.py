@@ -41,6 +41,7 @@ DATA = {"ads": [_video_ad("dead1"), _video_ad("live1"), _video_ad("live2"), _ima
 class StandIn(unittest.TestCase):
     def setUp(self):
         meta._stand_in_mem.clear()
+        meta._alive_mem.clear()
         self.gets = []
         self.p = [mock.patch.object(meta, "load", lambda *a, **k: DATA), mock.patch.object(meta, "act", lambda: "act_1"),
                   mock.patch.object(meta, "get", self._get)]
@@ -50,6 +51,23 @@ class StandIn(unittest.TestCase):
     def tearDown(self):
         for x in self.p:
             x.stop()
+
+    def test_stand_ins_one_get_per_video(self):
+        """Two stand-ins for many ads: each video is looked up once per process, not once per ad."""
+        for _ in range(10):
+            got = meta._stand_ins("video", 2)
+            self.assertEqual([r["video_id"] for r in got], ["live1", "live2"])
+        self.assertEqual(sorted(self.gets), ["dead1", "live1", "live2"])
+
+    def test_stand_ins_capped(self):
+        many = {"ads": [_video_ad(f"dead{i}") for i in range(30)]}
+        with mock.patch.object(meta, "load", lambda *a, **k: many):
+            self.assertEqual(meta._stand_ins("video", 2), [])
+        self.assertLessEqual(len(self.gets), meta.STAND_IN_TRIES + 30)  # the first stand-in walk is its own (memoised)
+        n = len(self.gets)
+        with mock.patch.object(meta, "load", lambda *a, **k: many):
+            meta._stand_ins("video", 2)
+        self.assertEqual(len(self.gets), n)  # nothing looked up again
 
     def _get(self, path, **params):
         self.gets.append(path)
